@@ -52,12 +52,14 @@ completeness only.
   that binds a run to the service's startup code revision, requires a successful
   completed history, rejects cached-sampler runs, records the latest achieved
   residency, and fails closed on a hang or missing metric.
-- `tests/` unit suite (35 tests) covering the P2P fallback, device-aligned
+- `tests/` unit suite (47 tests) covering the P2P fallback, device-aligned
   DLPack, parametrized VRAM math, shallow input copies, telemetry parsing,
   DisTorch status/no-op surfaces, benchmark history/cache and residency.
 - CI: ruff, Python 3.10/3.12 unit tests, and a CPU ComfyUI 0.41 import smoke.
-- `docs/DUAL-5060TI.md`, `docs/DYNAMIC_VRAM.md`, `docs/ISSUE-TRIAGE.md` and
-  `docs/BENCHMARK.md`.
+- `docs/DUAL-5060TI.md`, `docs/DYNAMIC_VRAM.md`, `docs/ISSUE-TRIAGE.md`,
+  `docs/BENCHMARK.md`, and the 2026-12-02 ROG acceptance record
+  (`docs/acceptance/rog-2026-12-02.md`): LTX 2.5 DisTorch2 pass and Wan 2.2
+  wrapper smoke pass; the native Wan check is blocked by `.pth` T5 staging.
 
 ### Deferred to v3.1
 
