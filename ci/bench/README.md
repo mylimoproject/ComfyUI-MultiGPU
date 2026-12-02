@@ -25,12 +25,15 @@ python ci/bench/bench_matrix.py \
   --service-dir ~/ComfyUI \
   --expect-rev 37a73fe \
   --allow-disk-rev \
+  --required-node <sampler node id> \
   --log ~/comfyui.log \
   --out baseline.json
 ```
 
 `--expect-rev` is normalized with `git rev-parse --verify`; a short SHA is
-accepted. The candidate uses `/multigpu/status`; the baseline at `37a73fe` has
+accepted. `--required-node` is mandatory: it must name a sampler node in the
+workflow with a `seed` or `noise_seed` input, and each run submits a distinct
+seed. The candidate uses `/multigpu/status`; the baseline at `37a73fe` has
 no route, so `--allow-disk-rev` is required and the report records
 `code_source: disk`. Pair it with a recorded restart receipt.
 
