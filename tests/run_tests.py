@@ -23,6 +23,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mgpu-tests-") as tmp_name:
         tmp = Path(tmp_name)
         shutil.copytree(ROOT / "tests", tmp / "tests")
+        shutil.copytree(ROOT / "ci", tmp / "ci")
         for module in MODULES:
             shutil.copy2(ROOT / module, tmp / module)
         shutil.copy2(ROOT / "__init__.py", tmp / "source_init.py")

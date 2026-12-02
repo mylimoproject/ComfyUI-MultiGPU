@@ -36,6 +36,7 @@ exclude = ["*.ipynb", "**/generated/*.pyi"]
 
 [tool.ruff.lint.per-file-ignores]
 "tools/mgpu_doctor.py" = ["T201"]  # the doctor is a CLI; printing is its output
+"ci/bench/bench_matrix.py" = ["T201"]  # the harness prints its summary
 
 [tool.pylint]
 master.py-version = "3.10"
