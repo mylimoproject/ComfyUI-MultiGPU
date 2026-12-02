@@ -8,6 +8,10 @@ This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
 non-NVIDIA reports are out of scope (Jose, 2026-12-02) and are triaged for
 completeness only.
 
+Local engines on the target box are LTX 2.5 and MiniMax H3. Wan 2.2 is retired
+as a local engine (Jose, 2026-12-02) and is no longer part of the acceptance
+path.
+
 ### Fixed
 
 - **DLPack export no longer stages through CPU.** The old

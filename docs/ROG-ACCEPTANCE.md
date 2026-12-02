@@ -34,14 +34,16 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
      two-stage LTX GGUF run at `5538c8e`).
    - `dynamic_bypass` is a capability flag (the class overrides the base
      method), not a failure by itself.
-4. Run one short Wan 2.2 graph and one short LTX graph, submitted natively with
-   `UnetLoaderGGUFDisTorch2MultiGPU`. The 8765/8767 wrappers use their own
+4. Run one short LTX 2.5 graph, submitted natively with
+   `UnetLoaderGGUFDisTorch2MultiGPU`. (Wan 2.2 is retired as a local engine —
+   Jose, 2026-12-02 — so it is no longer an acceptance item; the historical Wan
+   check is in the 2026-12-02 record.) The 8765/8767 wrappers use their own
    single-device loaders, so they are a no-abort smoke only and never produce a
-   DisTorch2 load event. The native Wan path needs a safetensors T5 or
+   DisTorch2 load event. Running Wan natively would need a safetensors T5 or
    `--disable-dynamic-vram`/`--mmap-torch-files`: `CLIPLoader` on the `.pth`
    umt5 encoder stages only ~235 MB under DynamicVRAM ("Model SD1ClipModel
    prepared for dynamic VRAM loading. 235MB Staged") and fails at `CLIPTextEncode`
-   with `NotImplementedError: Cannot copy out of meta tensor`. For each:
+   with `NotImplementedError: Cannot copy out of meta tensor`. For the graph:
    - no `cudaErrorIllegalAddress` and no process abort;
    - the DisTorch2 load reports `bytes > 0`, `noop_count: 0`, and a `resident`
      map with positive bytes on the donor device; a warm-cache generation may
@@ -55,8 +57,8 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
 
 - The startup state matches the four values above, and `distorch.patched` reads
   `true` after the first DisTorch2 graph.
-- Both graphs complete without the upstream abort. A wrapper-only run satisfies
-  this bullet but not the DisTorch2 resident bullet below.
+- The acceptance graph completes without the upstream abort. A wrapper-only run
+  satisfies this bullet but not the DisTorch2 resident bullet below.
 - No `noop_count` increment on a real DisTorch2 load, and the latest load's
   `resident` shows positive donor bytes (or the run is explicitly a warm-cache
   generation with a cached loader and an executed sampler).
