@@ -35,7 +35,7 @@ separate LTX/feature release.
 | 203 | async/await errors with recent ComfyUI | Investigate | No reproduction detail; the 0.41 CPU import smoke and ROG run are the checks. |
 | 204 | KSampler device chooser | v3.1 | UI feature; the sampler follows the patched device today. |
 | 205 | gemma4 GGUF support | Backlog | Upstream GGUF loader feature. |
-| 207 | Permission to reuse a loader | Docs | MIT permits reuse with attribution; this fork keeps the license. |
+| 207 | Permission to reuse a loader | Docs | The fork is GPL-3.0; reuse and modification are permitted under its terms, and derivative works stay GPL-3.0. |
 | 208 | int8 support? | Investigate | Same path as #220; DLPack device alignment is the v3 fix. |
 | 209 | int8 models with DisTorch2 | Investigate | Same as #208. |
 | 210 | P2P registry hardcodes `libcudart.so` (Windows) | Fixed v3.0 | Cross-platform candidate list and graceful failure. |

@@ -1,0 +1,46 @@
+# ROG acceptance — ComfyUI-MultiGPU v3
+
+Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
+
+## Prerequisites
+
+- The v3-dev branch (or the v3.0.0 tag after it is cut).
+- ComfyUI 0.41.x, torch 2.11+cu128, two RTX 5060 Ti cards.
+- The active ComfyUI log path.
+
+## Steps
+
+1. Install the fork under `ComfyUI/custom_nodes/ComfyUI-MultiGPU` and restart
+   ComfyUI. Keep the current flags (`--disable-pinned-memory`) for the first
+   comparison.
+2. Run the doctor:
+
+   ```bash
+   python tools/mgpu_doctor.py --log <comfyui.log> --json
+   ```
+
+3. Check the startup state in the log and the doctor output:
+   - `allocator: cudaMallocAsync`
+   - `dynamic_vram: true`
+   - `aimdo: all_ready`
+   - `dlpack_mode: device-aligned`
+   - `distorch.patched: true`, `distorch.dynamic_bypass: false`
+4. Run one short Wan 2.2 graph and one short LTX graph. For each:
+   - no `cudaErrorIllegalAddress` and no process abort;
+   - the DisTorch2 load reports `bytes > 0` and `noop_count: 0`;
+   - the doctor's `service` section matches the log.
+5. Optional throughput comparison: two workers pinned with
+   `CUDA_VISIBLE_DEVICES=0` and `CUDA_VISIBLE_DEVICES=1`, same graph and seed.
+   Record it as throughput, not as pooled capacity.
+
+## Pass criteria
+
+- The startup state matches all five values above.
+- Both graphs complete without the upstream abort.
+- No `noop_count` increment on a real DisTorch2 load.
+- The doctor reports `service.status: ok` with the same allocator/aimdo values
+  as the log.
+
+If a value is `unavailable` or `stale_or_legacy`, attach the log; do not treat a
+missing counter as zero. Do not tag or publish v3.0.0 until this pass is recorded
+in `docs/acceptance/rog-<date>.md`.
