@@ -28,8 +28,10 @@ graph. Agents prepare the harness; a Jose-run GPU session executes it.
   (`allocator`, `aimdo`, `dlpack_mode`, `distorch.bytes`, `distorch.resident`,
   `noop_count`). A client process cannot read these counters; the log is the
   handoff.
-- Wall time and, where ComfyUI exposes it, per-step time. Missing metrics are
-  `null` with a reason, never zero.
+- Wall time and, where ComfyUI exposes it, a service-side duration. ComfyUI
+  0.41's `execution_success` history payload carries only the `prompt_id`, so
+  the harness labels `timing_source: wall` unless timestamps are present.
+  Missing metrics are `null` with a reason, never zero.
 
 ## Rules
 

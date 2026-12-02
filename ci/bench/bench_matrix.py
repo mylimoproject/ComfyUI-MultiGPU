@@ -187,6 +187,11 @@ def run_one(args, workflow):
                 parsed = parse_history(last)
                 parsed["prompt_id"] = prompt_id
                 parsed["wall_s"] = round(time.monotonic() - started, 3)
+                if parsed["duration_s"] is None:
+                    parsed["duration_s"] = parsed["wall_s"]
+                    parsed["timing_source"] = "wall"
+                else:
+                    parsed["timing_source"] = "service"
                 if not parsed["completed"]:
                     parsed["failed"] = True
                     parsed["error"] = parsed.get("status_str") or "not_completed"

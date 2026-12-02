@@ -26,6 +26,13 @@ def test_parse_history_cached_and_service_duration():
     assert parsed["duration_s"] == 1.5
 
 
+def test_parse_history_without_timestamps_leaves_duration_for_the_wall_clock():
+    entry = _history([["execution_start", {}], ["execution_success", {"prompt_id": "p1"}]])
+    parsed = parse_history(entry)
+    assert parsed["completed"] is True
+    assert parsed["duration_s"] is None
+
+
 def test_interrupted_history_with_valid_timing_is_not_completed():
     entry = _history(
         [
