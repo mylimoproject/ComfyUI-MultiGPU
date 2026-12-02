@@ -24,6 +24,7 @@ from .model_management_mgpu import (
     multigpu_memory_log as multigpu_memory_log,
     force_full_system_cleanup as force_full_system_cleanup,
 )
+from .telemetry import emit as _emit_state
 
 WEB_DIRECTORY = "./web"
 MGPU_MM_LOG = False
@@ -498,6 +499,36 @@ def _initialize_aimdo_visible_cuda_devices():
 
     return initialized_any
 
+def _aimdo_status_text():
+    """Summarize aimdo readiness across every visible CUDA device."""
+    if not getattr(comfy.memory_management, "aimdo_enabled", False):
+        return "disabled"
+    if not torch.cuda.is_available():
+        return "unavailable"
+    states = [_aimdo_device_ready(torch.device("cuda", index)) for index in range(torch.cuda.device_count())]
+    if states and all(state is True for state in states):
+        return "all_ready"
+    if any(state is True for state in states):
+        return "partial"
+    if any(state is None for state in states):
+        return "unverified"
+    return "none"
+
+def _allocator_backend():
+    """Return the live CUDA allocator backend, or 'unknown'."""
+    try:
+        return torch.cuda.get_allocator_backend()
+    except Exception:
+        return "unknown"
+
+def _dlpack_mode():
+    """Return the installed comfy_kitchen DLPack mode, or 'unavailable'."""
+    try:
+        module = importlib.import_module("comfy_kitchen.backends.cuda")
+    except ImportError:
+        return "unavailable"
+    return getattr(getattr(module, "_wrap_for_dlpack", None), "_multigpu_dlpack_mode", "unavailable")
+
 def _patch_comfy_sample_runtime_device():
     """Wrap Comfy sampling entrypoints so runtime device state matches the model load device."""
     sample_fn = getattr(comfy_sample, "sample", None)
@@ -524,60 +555,31 @@ def _patch_comfy_sample_runtime_device():
         comfy_sample.sample_custom = sample_custom_with_runtime_device
         logger.info("[MultiGPU] Patched comfy.sample.sample_custom with runtime device guard")
 
+def _legacy_dlpack_staging(wrap_for_dlpack, tensor, args, kwargs):
+    """Debug-only backout: the pre-v3 CPU staging path (upstream #213)."""
+    exec_device = _coerce_torch_device(get_current_device())
+    staged_tensor = tensor.to("cpu").to(exec_device)
+    with cuda_device_guard(exec_device, reason="comfy_kitchen._wrap_for_dlpack(staged)"):
+        if args:
+            return wrap_for_dlpack(staged_tensor, *args[1:], **kwargs)
+        return wrap_for_dlpack(staged_tensor, **kwargs)
+
+
 def _patch_comfy_kitchen_dlpack_device_guard():
-    """Guard comfy_kitchen DLPack export with P2P-aware CPU-staging fallback."""
+    """Guard comfy_kitchen's DLPack export with a device-aligned, P2P-free path."""
     try:
         comfy_kitchen_cuda = importlib.import_module("comfy_kitchen.backends.cuda")
     except ImportError:
         logger.debug("[MultiGPU] comfy_kitchen not found - skipping CUDA DLPack compat patch")
         return False
 
-    wrap_for_dlpack = getattr(comfy_kitchen_cuda, "_wrap_for_dlpack", None)
-    if wrap_for_dlpack is None:
-        logger.debug("[MultiGPU] comfy_kitchen.backends.cuda._wrap_for_dlpack not found - skipping compat patch")
-        return False
-
-    if getattr(wrap_for_dlpack, "_multigpu_cuda_device_guard", False):
-        return True
-
-    from .p2p_registry import p2p_registry
-
-    def wrap_for_dlpack_with_device_guard(*args, **kwargs):
-        tensor = args[0] if args else kwargs.get("tensor")
-        tensor_device = getattr(tensor, "device", None)
-        exec_device = get_current_device()
-        exec_device = _coerce_torch_device(exec_device)
-
-        # Determine if cross-device staging is needed
-        needs_staging = False
-        def _valid_cuda(d):
-            return d is not None and d.type == "cuda" and d.index is not None
-
-        if _valid_cuda(tensor_device) and _valid_cuda(exec_device):
-            if tensor_device.index != exec_device.index and not p2p_registry.can_access_peer(tensor_device.index, exec_device.index):
-                needs_staging = True
-
-        if needs_staging:
-            logger.info(
-                f"[MultiGPU DLPack] CPU-staging tensor from cuda:{tensor_device.index} "
-                f"to cuda:{exec_device.index} (P2P unavailable)"
-            )
-            staged_tensor = tensor.to("cpu").to(exec_device)
-            wrap_for_dlpack_with_device_guard._dlpack_staging_count += 1
-            with cuda_device_guard(exec_device, reason="comfy_kitchen._wrap_for_dlpack(staged)"):
-                if args:
-                    return wrap_for_dlpack(staged_tensor, *args[1:], **kwargs)
-                else:
-                    return wrap_for_dlpack(staged_tensor, **kwargs)
-        else:
-            with cuda_device_guard(tensor_device, reason="comfy_kitchen._wrap_for_dlpack"):
-                return wrap_for_dlpack(*args, **kwargs)
-
-    wrap_for_dlpack_with_device_guard._multigpu_cuda_device_guard = True
-    wrap_for_dlpack_with_device_guard._dlpack_staging_count = 0
-    comfy_kitchen_cuda._wrap_for_dlpack = wrap_for_dlpack_with_device_guard
-    logger.info("[MultiGPU] Applied comfy_kitchen CUDA DLPack device guard patch (P2P-aware)")
-    return True
+    from .dlpack_guard import install
+    return install(
+        comfy_kitchen_cuda,
+        cuda_device_guard=cuda_device_guard,
+        logger=logger,
+        legacy_staging=_legacy_dlpack_staging,
+    )
 
 logger.info("[MultiGPU Core Patching] Patching mm.get_torch_device, mm.text_encoder_device, mm.unet_offload_device")
 logger.info(f"[MultiGPU DEBUG] Initial current_device: {current_device}")
@@ -807,3 +809,18 @@ for item in registration_data:
 logger.info(dash_line)
 
 logger.info(f"[MultiGPU] Registration complete. Final mappings: {', '.join(NODE_CLASS_MAPPINGS.keys())}")
+
+try:
+    from .distorch_2 import DISTORCH_STATUS as _DISTORCH_STATUS
+except Exception:
+    _DISTORCH_STATUS = {}
+_emit_state(
+    logger,
+    "startup",
+    allocator=_allocator_backend(),
+    dynamic_vram=bool(getattr(comfy.memory_management, "aimdo_enabled", False)),
+    aimdo=_aimdo_status_text(),
+    dlpack_mode=_dlpack_mode(),
+    distorch=dict(_DISTORCH_STATUS),
+    pid=os.getpid(),
+)

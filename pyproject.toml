@@ -1,11 +1,15 @@
 [project]
 name = "comfyui-multigpu"
 description = "Provides a suite of custom nodes to manage multiple GPUs for ComfyUI, including advanced model offloading for both GGUF and Safetensor formats with DisTorch, and bespoke MultiGPU support for WanVideoWrapper and other custom nodes."
-version = "2.6.4"
+version = "3.0.0"
 license = {file = "LICENSE"}
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "ruff>=0.9"]
 
 [project.urls]
-Repository = "https://github.com/pollockjj/ComfyUI-MultiGPU"
+Repository = "https://github.com/mylimoproject/ComfyUI-MultiGPU"
 #  Used by Comfy Registry https://comfyregistry.org
 
 [tool.comfy]
@@ -29,6 +33,9 @@ lint.select = [
 lint.ignore = ["E501", "E722", "E731", "E712", "E402", "E741"]
 
 exclude = ["*.ipynb", "**/generated/*.pyi"]
+
+[tool.ruff.lint.per-file-ignores]
+"tools/mgpu_doctor.py" = ["T201"]  # the doctor is a CLI; printing is its output
 
 [tool.pylint]
 master.py-version = "3.10"

@@ -1,0 +1,57 @@
+# Changelog
+
+## 3.0.0 — 2026-12-02
+
+Maintained fork of `pollockjj/ComfyUI-MultiGPU` (upstream archived 2026-09-30).
+This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
+2.11+cu128.
+
+### Fixed
+
+- **DLPack export no longer stages through CPU.** The old
+  `_wrap_for_dlpack` patch moved cross-device tensors through host memory when
+  P2P was unavailable. On consumer GeForce pairs that path aborts with
+  `cudaErrorIllegalAddress` in `CUDAMallocAsyncAllocator::free_impl`
+  (upstream #211, #213, #218, including dual 5060 Ti). The export now runs under
+  the tensor's own CUDA device and lets comfy_kitchen handle the transfer.
+  `MULTIGPU_DLPACK_CPU_STAGING=1` restores the old path for debugging only.
+- **P2P probe is cross-platform and non-fatal.** The CUDA runtime is located
+  through `ctypes.util.find_library`, the torch wheel's `lib` directory, then
+  platform names (`cudart64_*.dll`, `libcudart.so*`, `libcudart*.dylib`). A
+  missing runtime or driver error degrades to "no P2P" instead of aborting the
+  import. `MULTIGPU_DISABLE_P2P=1` forces the answer to False.
+- **Parametrized modules count correctly.** `weight_norm` / `parametrize`
+  modules store `original0`/`original1` inside a `ParametrizationList`; the VRAM
+  estimator now sums those parameters instead of reading a synthesized tensor
+  or raising `AttributeError` (upstream #196, PR #198).
+- **`INPUT_TYPES` uses a shallow copy.** `copy.deepcopy` broke the identity of
+  `folder_paths` filename lists, hiding newly downloaded models until restart
+  (upstream #182, PR #182).
+- **DisTorch2 no-op detection.** A load that requests an allocation but moves
+  zero bytes now increments `noop_count`, logs an error with the remedy, and is
+  visible in the `MGPU_STATE` telemetry. A load warmed by already-resident donor
+  weights is counted and is not an error. The code also warns when
+  `ModelPatcherDynamic` overrides `partially_load` and therefore bypasses the
+  DisTorch2 path (upstream #191).
+
+### Added
+
+- `MGPU_STATE` structured telemetry: startup (allocator, DynamicVRAM, aimdo
+  readiness, DLPack mode, DisTorch2 status) and per-load events.
+- `tools/mgpu_doctor.py`: read-only report of standalone torch/CUDA/P2P values
+  and the running service's state from its log. Missing or stale service
+  telemetry is reported as `unavailable`/`stale_or_legacy`, never as zero.
+- `tests/` unit suite (25 tests) covering the P2P fallback, device-aligned
+  DLPack, parametrized VRAM math, shallow input copies and telemetry parsing.
+- CI: ruff, Python 3.10/3.12 unit tests, and a CPU ComfyUI 0.41 import smoke.
+- `docs/DUAL-5060TI.md`, `docs/DYNAMIC_VRAM.md`, `docs/ISSUE-TRIAGE.md` and
+  `docs/BENCHMARK.md`.
+
+### Deferred to v3.1
+
+- LTX v2 (`io.ComfyNode`) device-selection adapters. ComfyUI 0.41 already gives
+  `LTXAVTextEncoderLoader` a `device` input, and PR #164's fourth node is a new
+  composite over the legacy checkpoint loader. A correct adapter needs live
+  verification on the target ComfyUI build; it is not a v3.0 stability claim.
+  `#159` (a `virtual_vram_gb` slider on `WanVideoModelLoaderMultiGPU`) stays in
+  the backlog for the same release.

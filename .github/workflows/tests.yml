@@ -1,0 +1,61 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+
+  unit:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements-dev.txt numpy
+      - run: python tests/run_tests.py
+
+  comfy-import-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+      - uses: actions/checkout@v4
+        with:
+          repository: comfyanonymous/ComfyUI
+          ref: v0.41.0
+          path: ComfyUI
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU torch and ComfyUI requirements
+        run: |
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r ComfyUI/requirements.txt
+      - name: Link the fork as a custom node and run the quick test
+        run: |
+          mkdir -p ComfyUI/custom_nodes
+          ln -s "$GITHUB_WORKSPACE/fork" ComfyUI/custom_nodes/ComfyUI-MultiGPU
+          cd ComfyUI
+          python main.py --cpu --quick-test-for-ci 2>&1 | tee /tmp/comfyui.log
+      - name: Assert the MultiGPU registration and no import failure
+        run: |
+          grep -q "MultiGPU" /tmp/comfyui.log
+          ! grep -q "IMPORT FAILED" /tmp/comfyui.log

@@ -3,10 +3,10 @@ ComfyUI-MultiGPU Wrapper Functions
 All node override/wrapper generation functions consolidated in one location
 """
 
-import copy
 import hashlib
 import logging
 from .device_utils import get_device_list
+from .input_types import add_distorch_inputs
 
 logger = logging.getLogger("MultiGPU")
 
@@ -22,17 +22,9 @@ def _create_distorch_safetensor_v2_override(cls, device_param_name, device_sette
     class NodeOverrideDisTorchSafetensorV2(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-
-            inputs["optional"] = inputs.get("optional", {})
-            inputs["optional"][device_param_name] = (devices, {"default": default_device})
-            inputs["optional"]["virtual_vram_gb"] = ("FLOAT", {"default": 4.0, "min": 0.0, "max": 128.0, "step": 0.1})
-            inputs["optional"]["donor_device"] = (devices, {"default": "cpu"})
-            inputs["optional"]["expert_mode_allocations"] = ("STRING", {"multiline": False, "default": ""})
-            inputs["optional"]["eject_models"] = ("BOOLEAN", {"default": eject_models_default})
-            return inputs
+            return add_distorch_inputs(cls.INPUT_TYPES(), device_param_name, devices, default_device, eject_models_default)
 
         CATEGORY = "multigpu/distorch_2"
         FUNCTION = "override"
@@ -177,10 +169,10 @@ def override_class_with_distorch_gguf(cls):
     class NodeOverrideDisTorchGGUFLegacy(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             inputs["optional"]["virtual_vram_gb"] = ("FLOAT", {"default": 4.0, "min": 0.0, "max": 24.0, "step": 0.1})
             inputs["optional"]["use_other_vram"] = ("BOOLEAN", {"default": False})
@@ -245,11 +237,11 @@ def override_class_with_distorch_gguf_v2(cls):
     class NodeOverrideDisTorchGGUFv2(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             compute_device = devices[1] if len(devices) > 1 else devices[0]
 
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["compute_device"] = (devices, {"default": compute_device})
             inputs["optional"]["virtual_vram_gb"] = ("FLOAT", {"default": 4.0, "min": 0.0, "max": 128.0, "step": 0.1})
             inputs["optional"]["donor_device"] = (devices, {"default": "cpu"})
@@ -310,10 +302,10 @@ def override_class_with_distorch_clip(cls):
     class NodeOverrideDisTorchClip(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             inputs["optional"]["virtual_vram_gb"] = ("FLOAT", {"default": 4.0, "min": 0.0, "max": 24.0, "step": 0.1})
             inputs["optional"]["use_other_vram"] = ("BOOLEAN", {"default": False})
@@ -377,10 +369,10 @@ def override_class_with_distorch_clip_no_device(cls):
     class NodeOverrideDisTorchClipNoDevice(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             inputs["optional"]["virtual_vram_gb"] = ("FLOAT", {"default": 4.0, "min": 0.0, "max": 24.0, "step": 0.1})
             inputs["optional"]["use_other_vram"] = ("BOOLEAN", {"default": False})
@@ -451,10 +443,10 @@ def override_class(cls):
     class NodeOverride(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             return inputs
 
@@ -488,10 +480,10 @@ def override_class_offload(cls):
     class NodeOverride(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             inputs["optional"]["offload_device"] = (devices, {"default": "cpu"})
             return inputs
@@ -527,10 +519,10 @@ def override_class_clip(cls):
     class NodeOverride(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             return inputs
 
@@ -561,10 +553,10 @@ def override_class_clip_no_device(cls):
     class NodeOverride(cls):
         @classmethod
         def INPUT_TYPES(s):
-            inputs = copy.deepcopy(cls.INPUT_TYPES())
+            inputs = cls.INPUT_TYPES().copy()
             devices = get_device_list()
             default_device = devices[1] if len(devices) > 1 else devices[0]
-            inputs["optional"] = inputs.get("optional", {})
+            inputs["optional"] = inputs.get("optional", {}).copy()
             inputs["optional"]["device"] = (devices, {"default": default_device})
             return inputs
 

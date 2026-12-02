@@ -1,9 +1,20 @@
 > [!IMPORTANT]
-> **This repository will be archived on 30 September 2026. It is no longer maintained.**
+> **Maintained fork:** `mylimoproject/ComfyUI-MultiGPU`. Upstream
+> `pollockjj/ComfyUI-MultiGPU` was archived on 30 September 2026; this fork owns
+> the fixes for the dual-GPU consumer Blackwell setup (2 × RTX 5060 Ti, no P2P,
+> ComfyUI 0.41.x). See `CHANGELOG.md` for the v3.0.0 changes and
+> `docs/DUAL-5060TI.md` for the measured configuration.
 >
-> There will be no further code updates or support from the maintainer.
->
-> Fork maintainers can announce themselves in the [pinned coordination issue](https://github.com/pollockjj/ComfyUI-MultiGPU/issues/223). The repository is not being transferred and no fork is endorsed.
+> v3.0 highlights: device-aligned DLPack export (removes the CPU-staging abort on
+> P2P-less pairs), a cross-platform non-fatal P2P probe, parametrized-module VRAM
+> accounting, shallow `INPUT_TYPES` copies, structured `MGPU_STATE` telemetry, a
+> read-only `tools/mgpu_doctor.py`, unit tests and CI. LTX v2 adapters are
+> deliberately deferred to a separate v3.1 release (see `docs/ISSUE-TRIAGE.md`).
+
+> [!IMPORTANT]
+> **Upstream archive notice (historical):** this repository was archived on
+> 30 September 2026. The fork keeps the upstream code and documentation, and
+> adds the v3.0 fixes. No upstream support is implied.
 
 # ComfyUI-MultiGPU v2: Universal .safetensors and GGUF Multi-GPU Distribution with DisTorch
 <p align="center">

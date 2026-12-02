@@ -13,6 +13,16 @@ import comfy.model_management as mm
 import comfy.model_patcher
 from .device_utils import get_device_list
 from .model_management_mgpu import multigpu_memory_log
+from .telemetry import emit as emit_state
+from .vram_math import model_storage_bytes
+
+DISTORCH_STATUS = {
+    "patched": False,
+    "dynamic_bypass": False,
+    "noop_count": 0,
+    "last_loaded_bytes": 0,
+    "last_allocation": None,
+}
 
 
 
@@ -223,6 +233,7 @@ def register_patched_safetensor_modelpatcher():
                 return result
 
             allocations = inner_model._distorch_v2_meta['full_allocation']
+            DISTORCH_STATUS["last_allocation"] = allocations
 
             if not hasattr(self.model, '_distorch_high_precision_loras'):
                 self.model._distorch_high_precision_loras = True
@@ -324,11 +335,37 @@ def register_patched_safetensor_modelpatcher():
             logger.info("[MultiGPU DisTorch V2] DisTorch loading completed.")
             logger.info(f"[MultiGPU DisTorch V2] Total memory: {mem_counter / (1024 * 1024):.2f}MB")
 
+            DISTORCH_STATUS["last_loaded_bytes"] = mem_counter
+            if allocations and mem_counter == 0:
+                DISTORCH_STATUS["noop_count"] += 1
+                logger.error(
+                    "[MultiGPU DisTorch V2] allocation was a no-op: requested %s, moved 0 bytes. "
+                    "DynamicVRAM may be bypassing DisTorch2; see docs/DYNAMIC_VRAM.md or start "
+                    "ComfyUI with --disable-dynamic-vram.",
+                    allocations,
+                )
+            emit_state(
+                logger,
+                "distorch_load",
+                bytes=mem_counter,
+                allocation=allocations,
+                noop_count=DISTORCH_STATUS["noop_count"],
+            )
+
             return 0
 
 
         comfy.model_patcher.ModelPatcher.partially_load = new_partially_load
         comfy.model_patcher.ModelPatcher._distorch_patched = True
+        DISTORCH_STATUS["patched"] = True
+        dynamic_patcher = getattr(comfy.model_patcher, "ModelPatcherDynamic", None)
+        if dynamic_patcher is not None and getattr(dynamic_patcher, "partially_load", None) is not new_partially_load:
+            DISTORCH_STATUS["dynamic_bypass"] = True
+            logger.warning(
+                "[MultiGPU DisTorch V2] ModelPatcherDynamic overrides partially_load; DynamicVRAM "
+                "safetensor loads bypass the DisTorch2 path. If donor memory stays at 0, start ComfyUI "
+                "with --disable-dynamic-vram (see docs/DYNAMIC_VRAM.md)."
+            )
         logger.info("[MultiGPU Core Patching] Successfully patched ModelPatcher.partially_load")
 
 def _extract_clip_head_blocks(raw_block_list, compute_device):
@@ -746,14 +783,7 @@ def calculate_safetensor_vvram_allocation(model_patcher, virtual_vram_str):
 
     # Calculate model size
     model = model_patcher.model if hasattr(model_patcher, 'model') else model_patcher
-    total_memory = 0
-
-    for name, module in model.named_modules():
-        if hasattr(module, "weight"):
-            if module.weight is not None:
-                total_memory += module.weight.numel() * module.weight.element_size()
-            if hasattr(module, "bias") and module.bias is not None:
-                total_memory += module.bias.numel() * module.bias.element_size()
+    total_memory = model_storage_bytes(model)
 
     model_size_gb = total_memory / (1024**3)
     new_model_size_gb = max(0, model_size_gb - virtual_vram_gb)
