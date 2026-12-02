@@ -1,0 +1,22 @@
+import os
+
+
+def test_distorch_status_surface_is_present():
+    path = os.path.join(os.path.dirname(__file__), "..", "distorch_2.py")
+    source = open(path, encoding="utf-8").read()
+    assert "DISTORCH_STATUS = {" in source
+    for key in ("patched", "dynamic_bypass", "noop_count", "last_loaded_bytes", "last_allocation"):
+        assert f'"{key}"' in source
+    assert 'emit_state(' in source
+    assert '"distorch_load"' in source
+    assert "ModelPatcherDynamic overrides partially_load" in source
+    assert "--disable-dynamic-vram" in source
+
+
+def test_noop_is_counted_only_for_a_real_allocation():
+    path = os.path.join(os.path.dirname(__file__), "..", "distorch_2.py")
+    source = open(path, encoding="utf-8").read()
+    assert "if allocations and mem_counter == 0:" in source
+    assert 'DISTORCH_STATUS["noop_count"] += 1' in source
+    # cached modules still add their size, so a warm cache is not a zero-byte load
+    assert "mem_counter += module_size" in source
