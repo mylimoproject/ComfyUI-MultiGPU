@@ -9,7 +9,8 @@ anything, or changes the service.
 
 Usage:
   python bench_matrix.py --workflow wf.json --runs 3 --timeout-s 900 \
-    --service-dir ~/ComfyUI --expect-rev 37a73fe --allow-disk-rev \
+    --service-dir ~/ComfyUI/custom_nodes/ComfyUI-MultiGPU --expect-rev 37a73fe --allow-disk-rev \
+    --required-node 3 --output-node 9 \
     --log ~/comfyui.log --out report.json
 """
 
@@ -71,7 +72,12 @@ def parse_history(entry):
         elif name == "execution_start":
             start = payload.get("timestamp")
     duration = (end - start) / 1000.0 if start is not None and end is not None else None
-    completed = status_str == "success" and success_event and not interrupted
+    completed = (
+        status_str == "success"
+        and success_event
+        and not interrupted
+        and status.get("completed") is True
+    )
     return {
         "completed": completed,
         "interrupted": interrupted,
@@ -88,13 +94,36 @@ def required_node_cached(parsed, node):
     return bool(node) and node in parsed.get("cached_nodes", [])
 
 
-def validate_required_node(workflow, node_id):
-    """The benchmark needs one sampler node with a seed input; fail before submitting."""
+def upstream_nodes(workflow, start):
+    """Return every node id reachable upstream from ``start`` through input references."""
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen or node not in workflow:
+            continue
+        seen.add(node)
+        inputs = workflow[node].get("inputs", {}) if isinstance(workflow[node], dict) else {}
+        for value in inputs.values():
+            refs = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+            for ref in refs:
+                if isinstance(ref, str) and ref in workflow:
+                    stack.append(ref)
+    return seen
+
+
+def validate_required_node(workflow, node_id, output_node=None):
+    """The benchmark needs one sampler node with a seed input upstream of an output."""
     if not isinstance(workflow, dict) or node_id not in workflow:
         raise SystemExit(f"required node {node_id!r} is not in the workflow")
     inputs = workflow[node_id].get("inputs", {}) if isinstance(workflow[node_id], dict) else {}
     if "seed" not in inputs and "noise_seed" not in inputs:
         raise SystemExit(f"required node {node_id!r} has no seed or noise_seed input")
+    if output_node is not None:
+        if output_node not in workflow:
+            raise SystemExit(f"output node {output_node!r} is not in the workflow")
+        if node_id not in upstream_nodes(workflow, output_node):
+            raise SystemExit(f"required node {node_id!r} is not upstream of output {output_node!r}")
 
 
 def set_seed(workflow, node_id, seed):
@@ -113,7 +142,7 @@ def summarize(runs):
         for r in runs
         if r.get("duration_s") is not None
         and r.get("completed")
-        and not r.get("cached")
+        and not r.get("cached_sampler")
         and not r.get("hang")
         and not r.get("failed")
         and not r.get("interrupted")
@@ -154,8 +183,21 @@ def telemetry_delta(log_path, before, service_pid=None):
                 "service_pid": service_pid,
                 "latest_load": None,
             }
-        selected = states[starts[-1]:]
-    loads = [s for s in selected if s.get("event") == "distorch_load"]
+        start = starts[-1]
+        if any(state.get("event") == "startup" for state in states[start + 1:]):
+            return {
+                "status": "unavailable",
+                "reason": "service restarted during the run",
+                "service_pid": service_pid,
+                "latest_load": None,
+            }
+        selected = states[start:]
+    loads = [
+        state
+        for state in selected
+        if state.get("event") == "distorch_load"
+        and (service_pid is None or state.get("pid") == service_pid)
+    ]
     return {
         "status": "ok" if selected else "stale_or_legacy",
         "new_state_events": len(states) - before,
@@ -274,6 +316,7 @@ def main(argv=None):
     parser.add_argument("--expect-rev")
     parser.add_argument("--allow-disk-rev", action="store_true", help="baseline only: trust the restarted checkout HEAD")
     parser.add_argument("--required-node", required=True, help="sampler node id that must not be served from cache")
+    parser.add_argument("--output-node", required=True, help="output node id the sampler must feed")
     parser.add_argument("--seed", type=int, default=42, help="base seed; run i uses seed + i")
     parser.add_argument("--log")
     parser.add_argument("--out", default="bench-report.json")
@@ -286,7 +329,7 @@ def main(argv=None):
         args.comfy_url = args.base_url
 
     workflow = json.loads(Path(args.workflow).read_text(encoding="utf-8"))
-    validate_required_node(workflow, args.required_node)
+    validate_required_node(workflow, args.required_node, args.output_node)
     before_states = 0
     if args.log and Path(args.log).is_file():
         before_states = len(parse_state_lines(Path(args.log).read_text(encoding="utf-8", errors="replace")))
@@ -300,7 +343,7 @@ def main(argv=None):
     report["proven"] = (
         report["summary"]["hangs"] == 0
         and report["summary"]["failed"] == 0
-        and report["summary"]["timed"] > 0
+        and report["summary"]["timed"] >= args.runs
     )
     if args.require_telemetry and report["telemetry"]["status"] != "ok":
         report["proven"] = False

@@ -53,7 +53,8 @@ def parse_service_log(text):
         "state_events": len(states),
         "log_lines": len(text.splitlines()),
     }
-    startup = next((s for s in states if s.get("event") == "startup"), None)
+    startups = [s for s in states if s.get("event") == "startup"]
+    startup = startups[-1] if startups else None
     if startup:
         for key in ("allocator", "dynamic_vram", "aimdo", "dlpack_mode", "pid", "distorch", "code"):
             service[key] = startup.get(key)

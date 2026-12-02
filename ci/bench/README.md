@@ -22,24 +22,26 @@ python ci/bench/bench_matrix.py \
   --workflow /path/to/wf.json \
   --runs 3 \
   --timeout-s 900 \
-  --service-dir ~/ComfyUI \
+  --service-dir ~/ComfyUI/custom_nodes/ComfyUI-MultiGPU \
   --expect-rev 37a73fe \
   --allow-disk-rev \
   --required-node <sampler node id> \
+  --output-node <output node id> \
   --log ~/comfyui.log \
   --out baseline.json
 ```
 
 `--expect-rev` is normalized with `git rev-parse --verify`; a short SHA is
-accepted. `--required-node` is mandatory: it must name a sampler node in the
-workflow with a `seed` or `noise_seed` input, and each run submits a distinct
-seed. The candidate uses `/multigpu/status`; the baseline at `37a73fe` has
+accepted. `--required-node` is mandatory: it must name a sampler node with a
+`seed` or `noise_seed` input, and `--output-node` must name an output reachable
+downstream from it. The harness walks the graph and refuses a seed-bearing node
+that does not feed the output. Each run submits a distinct seed. The candidate uses `/multigpu/status`; the baseline at `37a73fe` has
 no route, so `--allow-disk-rev` is required and the report records
 `code_source: disk`. Pair it with a recorded restart receipt.
 
 The baseline service (upstream at `37a73fe`) does not contain this harness. Run
 the harness from a separate `~/mgpu-bench` checkout (tag
-`bench-harness-v1`), so the candidate path never supplies the baseline tool.
+`bench-harness-v3`), so the candidate path never supplies the baseline tool.
 
 ## Exit codes
 

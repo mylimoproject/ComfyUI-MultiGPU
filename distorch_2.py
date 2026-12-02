@@ -5,6 +5,7 @@ Contains all safetensor related code for distributed memory management
 
 import torch
 import logging
+import os
 import re
 from collections import defaultdict
 
@@ -15,6 +16,7 @@ from .device_utils import get_device_list
 from .model_management_mgpu import multigpu_memory_log
 from .telemetry import emit as emit_state
 from .vram_math import model_storage_bytes
+from .residency import compute_resident
 
 DISTORCH_STATUS = {
     "patched": False,
@@ -334,11 +336,7 @@ def register_patched_safetensor_modelpatcher():
 
             self.model.device = device_to
 
-            resident = {}
-            for _size, _name, module_object, _params in loading:
-                for parameter in module_object.parameters(recurse=False):
-                    key = str(parameter.device)
-                    resident[key] = resident.get(key, 0) + parameter.numel() * parameter.element_size()
+            resident = compute_resident(loading, unpack_load_item)
             DISTORCH_STATUS["last_resident"] = resident
 
             logger.info("[MultiGPU DisTorch V2] DisTorch loading completed.")
@@ -359,6 +357,8 @@ def register_patched_safetensor_modelpatcher():
                 bytes=mem_counter,
                 allocation=allocations,
                 resident=resident,
+                pid=os.getpid(),
+                model=type(inner_model).__name__,
                 noop_count=DISTORCH_STATUS["noop_count"],
             )
 

@@ -14,7 +14,7 @@ from ci.bench.bench_matrix import (
 
 
 def _history(messages, status_str="success"):
-    return {"status": {"status_str": status_str, "messages": messages}}
+    return {"status": {"status_str": status_str, "completed": True, "messages": messages}}
 
 
 def test_parse_history_cached_and_service_duration():
@@ -70,6 +70,21 @@ def test_set_seed_deep_copies_and_changes_one_node():
     assert out["3"]["inputs"]["other"] is not workflow["3"]["inputs"]["other"]
 
 
+def test_required_node_must_be_upstream_of_an_output():
+    workflow = {
+        "1": {"inputs": {}},
+        "3": {"inputs": {"seed": 1, "model": ["1", 0]}},
+        "9": {"inputs": {"samples": ["3", 0]}},
+    }
+    validate_required_node(workflow, "3", "9")
+    with pytest.raises(SystemExit):
+        validate_required_node(workflow, "3", "1")
+    with pytest.raises(SystemExit):
+        validate_required_node(workflow, "3", "8")
+    with pytest.raises(SystemExit):
+        validate_required_node(workflow, "2", "9")
+
+
 def test_required_node_validation_fails_before_submission():
     with pytest.raises(SystemExit):
         validate_required_node({}, "3")
@@ -78,23 +93,32 @@ def test_required_node_validation_fails_before_submission():
     validate_required_node({"3": {"inputs": {"noise_seed": 0}}}, "3")
 
 
-def test_summarize_excludes_cached_failed_and_hangs():
+def test_summarize_counts_warm_cache_when_the_sampler_executed():
     runs = [
         {"duration_s": 2.0, "cached": False, "hang": False, "completed": True},
         {"duration_s": 4.0, "cached": False, "hang": False, "completed": True},
-        {"duration_s": 1.0, "cached": True, "hang": False, "completed": True},
+        {"duration_s": 1.0, "cached": True, "cached_sampler": False, "hang": False, "completed": True},
         {"duration_s": None, "cached": False, "hang": True, "completed": False},
         {"duration_s": 0.5, "cached": False, "hang": False, "completed": False, "failed": True},
+        {"duration_s": 7.0, "cached": True, "cached_sampler": True, "hang": False, "completed": False, "failed": True},
     ]
     summary = summarize(runs)
     assert summary == {
-        "runs": 5,
-        "timed": 2,
-        "cached": 1,
-        "failed": 1,
+        "runs": 6,
+        "timed": 3,
+        "cached": 2,
+        "failed": 2,
         "hangs": 1,
-        "median_duration_s": 3.0,
+        "median_duration_s": 2.0,
     }
+
+
+def test_completed_false_in_history_is_not_completed():
+    entry = _history([["execution_start", {"timestamp": 1000}], ["execution_success", {"timestamp": 2000}]])
+    entry["status"]["completed"] = False
+    parsed = parse_history(entry)
+    assert parsed["success_event"] is True
+    assert parsed["completed"] is False
 
 
 def test_resolve_rev_normalizes_a_short_sha(tmp_path):
@@ -117,7 +141,7 @@ def test_telemetry_delta_reads_the_latest_load_and_residency(tmp_path):
     log.write_text(
         "[INFO] Device: cuda:0 NVIDIA GeForce RTX 5060 Ti : cudaMallocAsync\n"
         'MGPU_STATE {"event": "startup", "pid": 123, "allocator": "cudaMallocAsync", "code": {"rev": "abc"}}\n'
-        'MGPU_STATE {"event": "distorch_load", "bytes": 1024, "resident": {"cuda:0": 512, "cuda:1": 1024}, "noop_count": 0}\n'
+        'MGPU_STATE {"event": "distorch_load", "pid": 123, "bytes": 1024, "resident": {"cuda:0": 512, "cuda:1": 1024}, "noop_count": 0}\n'
     )
     delta = telemetry_delta(log, 1, 123)
     assert delta["status"] == "ok"
@@ -138,9 +162,21 @@ def test_residency_from_a_previous_process_is_rejected(tmp_path):
     log = tmp_path / "comfyui.log"
     log.write_text(
         'MGPU_STATE {"event": "startup", "pid": 111}\n'
-        'MGPU_STATE {"event": "distorch_load", "resident": {"cuda:1": 1024}}\n'
+        'MGPU_STATE {"event": "distorch_load", "pid": 111, "resident": {"cuda:1": 1024}}\n'
         'MGPU_STATE {"event": "startup", "pid": 222}\n'
     )
+    assert telemetry_delta(log, 0, 111)["status"] == "unavailable"
+    assert telemetry_delta(log, 0, 111)["latest_load"] is None
     assert telemetry_delta(log, 0, 222)["status"] == "ok"
     assert telemetry_delta(log, 0, 222)["latest_load"] is None
-    assert telemetry_delta(log, 0, 111)["latest_load"]["resident"]["cuda:1"] == 1024
+
+
+def test_load_event_from_another_pid_is_rejected(tmp_path):
+    log = tmp_path / "comfyui.log"
+    log.write_text(
+        'MGPU_STATE {"event": "startup", "pid": 111}\n'
+        'MGPU_STATE {"event": "distorch_load", "pid": 999, "resident": {"cuda:1": 1024}}\n'
+    )
+    delta = telemetry_delta(log, 0, 111)
+    assert delta["status"] == "ok"
+    assert delta["latest_load"] is None

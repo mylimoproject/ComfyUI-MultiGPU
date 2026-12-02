@@ -36,6 +36,16 @@ def test_missing_log_is_unavailable_and_counters_are_none():
     assert "noop_count" not in service
 
 
+def test_parse_service_log_uses_the_last_startup_in_an_appended_log():
+    text = (
+        'MGPU_STATE {"event": "startup", "pid": 111, "allocator": "native"}\n'
+        'MGPU_STATE {"event": "startup", "pid": 222, "allocator": "cudaMallocAsync"}\n'
+    )
+    service = parse_service_log(text)
+    assert service["pid"] == 222
+    assert service["allocator"] == "cudaMallocAsync"
+
+
 def test_text_fallback_reads_allocator_and_dlpack_mode():
     text = (
         "[INFO] Device: cuda:1 NVIDIA GeForce RTX 5060 Ti : cudaMallocAsync\n"

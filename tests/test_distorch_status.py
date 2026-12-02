@@ -8,6 +8,12 @@ def test_distorch_status_surface_is_present():
     for key in ("patched", "dynamic_bypass", "dynamic_loads", "noop_count", "last_loaded_bytes", "last_allocation", "last_resident"):
         assert f'"{key}"' in source
     assert "resident=resident" in source
+    assert "compute_resident(loading, unpack_load_item)" in source
+    assert "for _size, _name, module_object, _params in loading" not in source
+    residency_path = os.path.join(os.path.dirname(__file__), "..", "residency.py")
+    residency = open(residency_path, encoding="utf-8").read()
+    assert "for item in loading:" in residency
+    assert "unpack(item)" in residency
     assert '"distorch_load"' in source
     assert "ModelPatcherDynamic overrides partially_load" in source
     assert "--disable-dynamic-vram" in source
