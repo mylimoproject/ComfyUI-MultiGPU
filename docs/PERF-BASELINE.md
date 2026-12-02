@@ -21,6 +21,9 @@ that is the expected shape on a no-P2P pair. The split buys **capacity**
 
 - At Q3 and 736×1280, one card is faster. Use the single-device loader for
   speed when the graph fits.
+- ComfyUI **0.44.2** on the test copy ran the same single-device graph in
+  90.0 s — inside the noise band, not a proven speedup. Compatibility details
+  are in `docs/COMFYUI-044-TEST.md`.
 - The split is the way to hold a larger quantization or a longer clip; the
   acceptance run proved a 12.28 GB model across both cards with positive donor
   residency.
@@ -47,3 +50,6 @@ that is the expected shape on a no-P2P pair. The split buys **capacity**
 
 Warm-cache variance between back-to-back runs is a few seconds; treat differences
 under ~5% as noise and repeat before changing a conclusion.
+
+ComfyUI caches identical prompts: the same graph and seed returned in 5.0 s
+instead of 90 s. Vary the seed between measured runs.
