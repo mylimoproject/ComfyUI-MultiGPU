@@ -31,8 +31,8 @@ This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
   zero bytes now increments `noop_count`, logs an error with the remedy, and is
   visible in the `MGPU_STATE` telemetry. A load warmed by already-resident donor
   weights is counted and is not an error. The code also warns when
-  `ModelPatcherDynamic` overrides `partially_load` and therefore bypasses the
-  DisTorch2 path (upstream #191).
+  `ModelPatcherDynamic` overrides `partially_load` (`dynamic_bypass`) and counts
+  actual dynamic-path loads (`dynamic_loads`) (upstream #191).
 
 ### Added
 

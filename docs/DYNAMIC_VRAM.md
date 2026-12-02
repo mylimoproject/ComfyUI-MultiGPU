@@ -20,8 +20,15 @@ an observation, not a guarantee for older aimdo builds or other model families.
 
 ## What v3.0 does
 
-- Adds `DISTORCH_STATUS` with `patched`, `dynamic_bypass`, `noop_count`,
-  `last_loaded_bytes` and `last_allocation`.
+- Adds `DISTORCH_STATUS` with `patched`, `dynamic_bypass`, `dynamic_loads`,
+  `noop_count`, `last_loaded_bytes` and `last_allocation`.
+- `dynamic_bypass` is a capability flag: `ModelPatcherDynamic` defines its own
+  `partially_load`, so the base patch cannot be assumed to run. It is not a
+  failure by itself.
+- It wraps the dynamic class's `partially_load` with a counter: `dynamic_loads`
+  records how many safetensor loads actually took the DynamicVRAM path. On a
+  GGUF-only run this stays 0; on a safetensors run it can be nonzero while
+  `noop_count` stays 0.
 - After patching `ModelPatcher.partially_load`, it checks whether
   `ModelPatcherDynamic.partially_load` is a different function. If so, it sets
   `dynamic_bypass` and logs a one-time warning with the `--disable-dynamic-vram`

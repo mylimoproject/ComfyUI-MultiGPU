@@ -19,6 +19,7 @@ from .vram_math import model_storage_bytes
 DISTORCH_STATUS = {
     "patched": False,
     "dynamic_bypass": False,
+    "dynamic_loads": 0,
     "noop_count": 0,
     "last_loaded_bytes": 0,
     "last_allocation": None,
@@ -366,6 +367,15 @@ def register_patched_safetensor_modelpatcher():
                 "safetensor loads bypass the DisTorch2 path. If donor memory stays at 0, start ComfyUI "
                 "with --disable-dynamic-vram (see docs/DYNAMIC_VRAM.md)."
             )
+            dynamic_original = getattr(dynamic_patcher, "partially_load", None)
+            if callable(dynamic_original) and not getattr(dynamic_original, "_multigpu_distorch_probe", False):
+                def _make_dynamic_probe(original):
+                    def probe(self, *args, **kwargs):
+                        DISTORCH_STATUS["dynamic_loads"] += 1
+                        return original(self, *args, **kwargs)
+                    probe._multigpu_distorch_probe = True
+                    return probe
+                dynamic_patcher.partially_load = _make_dynamic_probe(dynamic_original)
         logger.info("[MultiGPU Core Patching] Successfully patched ModelPatcher.partially_load")
 
 def _extract_clip_head_blocks(raw_block_list, compute_device):

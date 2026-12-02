@@ -26,7 +26,11 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
    - `dynamic_vram: true`
    - `aimdo: all_ready`
    - `dlpack_mode: device-aligned`
-   - `distorch.patched: true`, `distorch.dynamic_bypass: false`
+   - `distorch.patched: true`
+   - On the GGUF path, `distorch.dynamic_loads: 0`; on a safetensors path a
+     nonzero `dynamic_loads` is allowed only while `noop_count` stays 0.
+   - `dynamic_bypass` is a capability flag (the class overrides the base
+     method), not a failure by itself.
 4. Run one short Wan 2.2 graph and one short LTX graph. For each:
    - no `cudaErrorIllegalAddress` and no process abort;
    - the DisTorch2 load reports `bytes > 0` and `noop_count: 0`;
