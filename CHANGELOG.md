@@ -50,8 +50,9 @@ This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
   that binds a run to the service's startup code revision, requires a successful
   completed history, rejects cached-sampler runs, records the latest achieved
   residency, and fails closed on a hang or missing metric.
-- `tests/` unit suite (25 tests) covering the P2P fallback, device-aligned
-  DLPack, parametrized VRAM math, shallow input copies and telemetry parsing.
+- `tests/` unit suite (35 tests) covering the P2P fallback, device-aligned
+  DLPack, parametrized VRAM math, shallow input copies, telemetry parsing,
+  DisTorch status/no-op surfaces, benchmark history/cache and residency.
 - CI: ruff, Python 3.10/3.12 unit tests, and a CPU ComfyUI 0.41 import smoke.
 - `docs/DUAL-5060TI.md`, `docs/DYNAMIC_VRAM.md`, `docs/ISSUE-TRIAGE.md` and
   `docs/BENCHMARK.md`.
