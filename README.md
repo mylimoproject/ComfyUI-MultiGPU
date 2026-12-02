@@ -10,6 +10,13 @@
 > accounting, shallow `INPUT_TYPES` copies, structured `MGPU_STATE` telemetry, a
 > read-only `tools/mgpu_doctor.py`, unit tests and CI. LTX v2 adapters are
 > deliberately deferred to a separate v3.1 release (see `docs/ISSUE-TRIAGE.md`).
+>
+> **Scope (Jose, 2026-12-02): Linux and NVIDIA only.** The target is 2 × RTX
+> 5060 Ti on Linux with ComfyUI 0.41.x. Windows-only, AMD/ROCm, CPU-only and
+> other non-NVIDIA reports are listed in the triage for completeness but are not
+> adopted, tested or accepted in v3.0. The cross-platform runtime lookup is
+> harmless and already used on Linux; do not spend v3.0 time on Windows or AMD
+> reproduction.
 
 > [!IMPORTANT]
 > **Upstream archive notice (historical):** this repository was archived on

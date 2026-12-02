@@ -4,7 +4,9 @@
 
 Maintained fork of `pollockjj/ComfyUI-MultiGPU` (upstream archived 2026-09-30).
 This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
-2.11+cu128.
+2.11+cu128. Scope is Linux and NVIDIA; Windows-only, AMD/ROCm and other
+non-NVIDIA reports are out of scope (Jose, 2026-12-02) and are triaged for
+completeness only.
 
 ### Fixed
 

@@ -7,6 +7,13 @@ address the reported failure; "guarded" means the fork detects the condition and
 fails with a remedy instead of silently doing the wrong thing; "v3.1" is the
 separate LTX/feature release.
 
+**Scope ruling (Jose, 2026-12-02): Linux and NVIDIA only.** v3.0 targets two
+RTX 5060 Ti cards on Linux with ComfyUI 0.41.x. Windows-only, AMD/ROCm,
+CPU-only and other non-NVIDIA reports are listed for completeness but are not
+adopted, tested, fixed or accepted in v3.0. The existing cross-platform runtime
+lookup is harmless and already used on the Linux path; do not spend v3.0 time on
+Windows or AMD reproduction.
+
 ## Issues
 
 | # | Title (short) | Disposition | Rationale |
@@ -18,10 +25,10 @@ separate LTX/feature release.
 | 165 | LTX 2 support? | v3.1 | ComfyUI 0.41 core has LTX nodes; adapters are gated on live verification. |
 | 173 | Save/load conditioning node | Backlog | Feature request. |
 | 179 | Device switching node | Backlog | Feature request; `DeviceSelectorMultiGPU` covers the basic case. |
-| 184 | Windows fatal stack overflow | Windows backlog | Cannot reproduce on Linux; needs a Windows host. |
+| 184 | Windows fatal stack overflow | Out of scope (Windows) | Windows-only; v3.0 targets Linux and NVIDIA. |
 | 185 | Two CLIP loaders garbled after a few runs | Docs | Old ComfyUI (0.18.1); upgrade to 0.41 before triage. |
 | 186 | New ComfyUI DynamicVRAM | Guarded v3.0 | v3 emits aimdo/DisTorch state and warns when DynamicVRAM bypasses DisTorch2. |
-| 187 | `libcudart.so` not found | Fixed v3.0 | Cross-platform runtime lookup with a non-fatal fallback. |
+| 187 | `libcudart.so` not found (Windows) | Fixed (Linux path) | Windows symptom is out of scope; the Linux runtime lookup and non-fatal fallback remain. |
 | 188 | Florence2 `model_paths` AttributeError | Backlog | Third-party Florence2 node; not on the video path. |
 | 189 | CLIP on cuda:1 gives a blank video | Docs | Keep CLIP on the compute/CPU device; don't split the text encoder to a donor. |
 | 190 | Multi-generational GPUs | Docs | Mixed-generation P2P/offload is best-effort; use one worker per card. |
@@ -38,15 +45,15 @@ separate LTX/feature release.
 | 207 | Permission to reuse a loader | Docs | The fork is GPL-3.0; reuse and modification are permitted under its terms, and derivative works stay GPL-3.0. |
 | 208 | int8 support? | Investigate | Same path as #220; DLPack device alignment is the v3 fix. |
 | 209 | int8 models with DisTorch2 | Investigate | Same as #208. |
-| 210 | P2P registry hardcodes `libcudart.so` (Windows) | Fixed v3.0 | Cross-platform candidate list and graceful failure. |
+| 210 | P2P registry hardcodes `libcudart.so` (Windows) | Fixed (Linux path) | Windows symptom is out of scope; the Linux lookup and non-fatal fallback remain. |
 | 211 | Illegal memory access on dual 5090 | Fixed v3.0 | CPU staging removed; device-aligned DLPack export. |
 | 212 | GPU disappears with MiniMax H3 | Investigate | Needs a full log; the measured H3 take runs on the 0.41 setup. |
 | 213 | Process abort on consumer dual-GPU | Fixed v3.0 | Same root cause as #211; dual 5060 Ti reports confirm. |
-| 214 | Does not work on Windows | Windows backlog | Needs a Windows host; #210/#218 fix the runtime lookup. |
+| 214 | Does not work on Windows | Out of scope (Windows) | Windows-only; not a v3.0 acceptance item. |
 | 215 | More frames with MultiGPU | Docs | Frame count is a model/workflow limit, not a DisTorch switch. |
-| 218 | `FileNotFoundError` during NVFP4/H3 | Fixed v3.0 | Runtime lookup plus the DLPack fix. |
+| 218 | `FileNotFoundError` during NVFP4/H3 | Fixed (Linux path) | Windows report; the device-aligned DLPack fix is tested on the Linux 5060 Ti path. |
 | 219 | Silent death with WanAnimate int8 | Investigate | int8 path; needs a reproducible graph and log. |
-| 220 | int8 on non-default compute device (Windows) | Guarded v3.0 | DLPack device alignment and the cross-platform runtime lookup address the reported path. |
+| 220 | int8 on non-default compute device (Windows) | Out of scope (Windows) | Windows-only; no Windows test target in v3.0. |
 | 222 | llama.cpp text encoder on non-primary GPU | Guarded v3.0 | Device-aligned DLPack plus comfy_kitchen ≥ 0.2.35; verify on the target encoder. |
 | 223 | Archive/fork coordination | Closed | Meta thread; this fork is the maintenance home. |
 
@@ -54,7 +61,7 @@ separate LTX/feature release.
 
 | # | Title (short) | Disposition | Rationale |
 |---|---|---|---|
-| 141 | Windows crash fix | Superseded | #216/v3.0 covers the runtime lookup; keep the Windows test backlog. |
+| 141 | Windows crash fix | Out of scope (Windows) | Windows-only; not adopted. #216's Linux lookup remains. |
 | 164 | LTX v2 multi-GPU nodes | v3.1 | Old-style adapters conflict with ComfyUI 0.41 `io.ComfyNode`; port after live schema checks. |
 | 182 | Shallow input copy | Adopted | Preserves `folder_paths` list identity; tests added. |
 | 195 | DynamicVRAM prestartup init | Not adopted | The measured 0.41+aimdo 0.5.6 initializes both devices; the PR's logging flag is inverted. v3 detects the condition instead. |
@@ -64,7 +71,8 @@ separate LTX/feature release.
 
 ## Not done by v3.0
 
-LTX v2 adapters, the KSampler chooser, the WanVideo slider and Windows runtime
-verification remain open. They do not block the stability claims in
-`CHANGELOG.md`; the v3.1 gate requires a live ComfyUI 0.41 schema check and a
-Jose-run acceptance.
+Windows and other non-NVIDIA reports are out of scope by Jose's 2026-12-02
+ruling; they are not v3.0 acceptance items. LTX v2 adapters, the KSampler
+chooser and the WanVideo slider remain open. They do not block the stability
+claims in `CHANGELOG.md`; the v3.1 gate requires a live ComfyUI 0.41 schema
+check and a Jose-run acceptance.
