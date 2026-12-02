@@ -1,3 +1,5 @@
+import os
+
 from code_identity import CodeIdentity
 
 
@@ -19,3 +21,15 @@ def test_identity_returns_a_copy():
     first = identity.get()
     first["rev"] = "mutated"
     assert identity.get()["rev"] == "abc"
+
+
+def test_status_route_serves_the_cached_startup_identity():
+    path = os.environ.get("MGPU_INIT_PATH")
+    if not path:
+        path = os.path.join(os.path.dirname(__file__), "..", "__init__.py")
+    source = open(path, encoding="utf-8").read()
+    assert "_CODE_IDENTITY = CodeIdentity" in source
+    start = source.index("async def _multigpu_status")
+    route = source[start:source.index("_STATUS_ROUTE_REGISTERED = True", start)]
+    assert '"code": _code_identity()' in route
+    assert "git " not in route
