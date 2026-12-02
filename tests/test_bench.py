@@ -1,11 +1,15 @@
 import subprocess
 
+import pytest
+
 from ci.bench.bench_matrix import (
     parse_history,
     required_node_cached,
     resolve_rev,
+    set_seed,
     summarize,
     telemetry_delta,
+    validate_required_node,
 )
 
 
@@ -58,6 +62,22 @@ def test_required_node_cached_detects_the_sampler_cache_hit():
     assert required_node_cached(parsed, None) is False
 
 
+def test_set_seed_deep_copies_and_changes_one_node():
+    workflow = {"3": {"inputs": {"seed": 1, "other": [1]}}}
+    out = set_seed(workflow, "3", 99)
+    assert out["3"]["inputs"]["seed"] == 99
+    assert workflow["3"]["inputs"]["seed"] == 1
+    assert out["3"]["inputs"]["other"] is not workflow["3"]["inputs"]["other"]
+
+
+def test_required_node_validation_fails_before_submission():
+    with pytest.raises(SystemExit):
+        validate_required_node({}, "3")
+    with pytest.raises(SystemExit):
+        validate_required_node({"3": {"inputs": {}}}, "3")
+    validate_required_node({"3": {"inputs": {"noise_seed": 0}}}, "3")
+
+
 def test_summarize_excludes_cached_failed_and_hangs():
     runs = [
         {"duration_s": 2.0, "cached": False, "hang": False, "completed": True},
@@ -96,10 +116,10 @@ def test_telemetry_delta_reads_the_latest_load_and_residency(tmp_path):
     log = tmp_path / "comfyui.log"
     log.write_text(
         "[INFO] Device: cuda:0 NVIDIA GeForce RTX 5060 Ti : cudaMallocAsync\n"
-        'MGPU_STATE {"event": "startup", "allocator": "cudaMallocAsync", "code": {"rev": "abc"}}\n'
+        'MGPU_STATE {"event": "startup", "pid": 123, "allocator": "cudaMallocAsync", "code": {"rev": "abc"}}\n'
         'MGPU_STATE {"event": "distorch_load", "bytes": 1024, "resident": {"cuda:0": 512, "cuda:1": 1024}, "noop_count": 0}\n'
     )
-    delta = telemetry_delta(log, 1)
+    delta = telemetry_delta(log, 1, 123)
     assert delta["status"] == "ok"
     assert delta["new_state_events"] == 1
     assert delta["latest"]["event"] == "distorch_load"
@@ -108,7 +128,19 @@ def test_telemetry_delta_reads_the_latest_load_and_residency(tmp_path):
 
 def test_telemetry_delta_without_a_load_has_no_residency_claim(tmp_path):
     log = tmp_path / "comfyui.log"
-    log.write_text('MGPU_STATE {"event": "startup", "allocator": "cudaMallocAsync"}\n')
-    delta = telemetry_delta(log, 0)
+    log.write_text('MGPU_STATE {"event": "startup", "pid": 123, "allocator": "cudaMallocAsync"}\n')
+    delta = telemetry_delta(log, 0, 123)
     assert delta["status"] == "ok"
     assert delta["latest_load"] is None
+
+
+def test_residency_from_a_previous_process_is_rejected(tmp_path):
+    log = tmp_path / "comfyui.log"
+    log.write_text(
+        'MGPU_STATE {"event": "startup", "pid": 111}\n'
+        'MGPU_STATE {"event": "distorch_load", "resident": {"cuda:1": 1024}}\n'
+        'MGPU_STATE {"event": "startup", "pid": 222}\n'
+    )
+    assert telemetry_delta(log, 0, 222)["status"] == "ok"
+    assert telemetry_delta(log, 0, 222)["latest_load"] is None
+    assert telemetry_delta(log, 0, 111)["latest_load"]["resident"]["cuda:1"] == 1024

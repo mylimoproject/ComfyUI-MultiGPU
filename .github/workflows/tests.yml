@@ -58,4 +58,6 @@ jobs:
       - name: Assert the MultiGPU registration and no import failure
         run: |
           grep -q "MultiGPU" /tmp/comfyui.log
+          grep -q "Registered read-only /multigpu/status" /tmp/comfyui.log
+          grep -q 'MGPU_STATE .*"event": "startup"' /tmp/comfyui.log
           ! grep -q "IMPORT FAILED" /tmp/comfyui.log

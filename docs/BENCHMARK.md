@@ -55,6 +55,21 @@ graph. Agents prepare the harness; a Jose-run GPU session executes it.
 - Do not change BIOS, power limits, PCIe generation or driver settings in this
   comparison.
 
+## R0 restart receipt
+
+The baseline service has no `/multigpu/status` route, so `--allow-disk-rev` is
+allowed only for R0 and only with a receipt:
+
+```bash
+git -C "$SVC" reflog -1 --date=iso
+ps -o pid=,lstart= -p "$(pgrep -f 'main.py')"
+```
+
+Record both in `docs/acceptance/rog-<date>.md`. The process start must be after
+the reflog entry; otherwise the checkout may not be the running code and R0 is
+invalid. Every candidate run must use `code_source: status_route`; a candidate
+report with `code_source: disk` is not evidence.
+
 ## Suggested matrix
 
 1. Wan 2.2 A14B FP8/GGUF, one 5 s take, DisTorch2 donor `cpu`.

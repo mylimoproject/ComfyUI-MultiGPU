@@ -88,6 +88,24 @@ def required_node_cached(parsed, node):
     return bool(node) and node in parsed.get("cached_nodes", [])
 
 
+def validate_required_node(workflow, node_id):
+    """The benchmark needs one sampler node with a seed input; fail before submitting."""
+    if not isinstance(workflow, dict) or node_id not in workflow:
+        raise SystemExit(f"required node {node_id!r} is not in the workflow")
+    inputs = workflow[node_id].get("inputs", {}) if isinstance(workflow[node_id], dict) else {}
+    if "seed" not in inputs and "noise_seed" not in inputs:
+        raise SystemExit(f"required node {node_id!r} has no seed or noise_seed input")
+
+
+def set_seed(workflow, node_id, seed):
+    """Return a deep copy of the workflow with one sampler seed set."""
+    copy = json.loads(json.dumps(workflow))
+    inputs = copy[node_id]["inputs"]
+    key = "seed" if "seed" in inputs else "noise_seed"
+    inputs[key] = int(seed)
+    return copy
+
+
 def summarize(runs):
     """Median of completed, uncached runs; every exclusion is counted, never hidden."""
     timed = [
@@ -114,7 +132,7 @@ def summarize(runs):
     }
 
 
-def telemetry_delta(log_path, before):
+def telemetry_delta(log_path, before, service_pid=None):
     if not log_path:
         return {"status": "unavailable", "reason": "no log given", "latest_load": None}
     path = Path(log_path)
@@ -122,22 +140,37 @@ def telemetry_delta(log_path, before):
         return {"status": "unavailable", "reason": "log not found", "log_path": str(path), "latest_load": None}
     text = path.read_text(encoding="utf-8", errors="replace")
     states = parse_state_lines(text) if parse_state_lines else []
-    loads = [s for s in states if s.get("event") == "distorch_load"]
+    selected = states
+    if service_pid is not None:
+        starts = [
+            index
+            for index, state in enumerate(states)
+            if state.get("event") == "startup" and state.get("pid") == service_pid
+        ]
+        if not starts:
+            return {
+                "status": "unavailable",
+                "reason": "no startup event matches the service pid",
+                "service_pid": service_pid,
+                "latest_load": None,
+            }
+        selected = states[starts[-1]:]
+    loads = [s for s in selected if s.get("event") == "distorch_load"]
     return {
-        "status": "ok" if states else "stale_or_legacy",
+        "status": "ok" if selected else "stale_or_legacy",
         "new_state_events": len(states) - before,
-        "latest": states[-1] if states else None,
+        "latest": selected[-1] if selected else None,
         "latest_load": loads[-1] if loads else None,
     }
 
 
 def service_code_rev(args):
-    """Return (revision, source, dirty) from the running service, never a silent disk default."""
+    """Return (revision, source, dirty, pid) from the running service, never a silent disk default."""
     if args.comfy_url:
         try:
             _, status = http_json("GET", f"{args.comfy_url.rstrip('/')}/multigpu/status", timeout=5)
             code = status.get("code", {}) if isinstance(status, dict) else {}
-            return code.get("rev"), "status_route", code.get("dirty")
+            return code.get("rev"), "status_route", code.get("dirty"), status.get("pid")
         except Exception:
             pass
     if args.service_dir and args.allow_disk_rev:
@@ -148,10 +181,10 @@ def service_code_rev(args):
                     ["git", "-C", str(args.service_dir), "status", "--porcelain"], text=True
                 ).strip()
             )
-            return rev, "disk", dirty
+            return rev, "disk", dirty, None
         except Exception:
-            return None, "unavailable", None
-    return None, "unavailable", None
+            return None, "unavailable", None, None
+    return None, "unavailable", None, None
 
 
 def preflight(args):
@@ -162,10 +195,11 @@ def preflight(args):
         "comfyui": stats.get("system", {}) if isinstance(stats, dict) else {},
         "devices": stats.get("devices", []) if isinstance(stats, dict) else [],
     }
-    actual, source, dirty = service_code_rev(args)
+    actual, source, dirty, pid = service_code_rev(args)
     service["code_rev"] = actual
     service["code_source"] = source
     service["code_dirty"] = dirty
+    service["pid"] = pid
     if args.expect_rev:
         if actual is None:
             raise SystemExit(
@@ -181,7 +215,7 @@ def preflight(args):
     return service
 
 
-def run_one(args, workflow):
+def run_one(args, workflow, seed):
     started = time.monotonic()
     status, response = http_json("POST", f"{args.base_url}/prompt", {"prompt": workflow, "client_id": args.client_id})
     if status not in (200, 201) or not isinstance(response, dict) or "prompt_id" not in response:
@@ -195,6 +229,7 @@ def run_one(args, workflow):
             if last is not None:
                 parsed = parse_history(last)
                 parsed["prompt_id"] = prompt_id
+                parsed["seed"] = seed
                 parsed["wall_s"] = round(time.monotonic() - started, 3)
                 if parsed["duration_s"] is None:
                     parsed["duration_s"] = parsed["wall_s"]
@@ -218,6 +253,7 @@ def run_one(args, workflow):
         pass
     return {
         "prompt_id": prompt_id,
+        "seed": seed,
         "hang": True,
         "cached": False,
         "completed": False,
@@ -237,7 +273,8 @@ def main(argv=None):
     parser.add_argument("--service-dir")
     parser.add_argument("--expect-rev")
     parser.add_argument("--allow-disk-rev", action="store_true", help="baseline only: trust the restarted checkout HEAD")
-    parser.add_argument("--required-node", help="sampler node id that must not be served from cache")
+    parser.add_argument("--required-node", required=True, help="sampler node id that must not be served from cache")
+    parser.add_argument("--seed", type=int, default=42, help="base seed; run i uses seed + i")
     parser.add_argument("--log")
     parser.add_argument("--out", default="bench-report.json")
     parser.add_argument("--client-id", default="mgpu-bench")
@@ -249,14 +286,16 @@ def main(argv=None):
         args.comfy_url = args.base_url
 
     workflow = json.loads(Path(args.workflow).read_text(encoding="utf-8"))
+    validate_required_node(workflow, args.required_node)
     before_states = 0
     if args.log and Path(args.log).is_file():
         before_states = len(parse_state_lines(Path(args.log).read_text(encoding="utf-8", errors="replace")))
 
     report = {"preflight": preflight(args), "runs": []}
-    for _ in range(args.runs):
-        report["runs"].append(run_one(args, workflow))
-    report["telemetry"] = telemetry_delta(args.log, before_states)
+    for index in range(args.runs):
+        seed = args.seed + index
+        report["runs"].append(run_one(args, set_seed(workflow, args.required_node, seed), seed))
+    report["telemetry"] = telemetry_delta(args.log, before_states, report["preflight"].get("pid"))
     report["summary"] = summarize(report["runs"])
     report["proven"] = (
         report["summary"]["hangs"] == 0
