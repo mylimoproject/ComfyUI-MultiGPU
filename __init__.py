@@ -824,3 +824,32 @@ _emit_state(
     distorch=dict(_DISTORCH_STATUS),
     pid=os.getpid(),
 )
+
+_STATUS_ROUTE_REGISTERED = False
+
+def _register_status_route():
+    """Expose a read-only service snapshot for the doctor; never mutates state."""
+    global _STATUS_ROUTE_REGISTERED
+    if _STATUS_ROUTE_REGISTERED:
+        return
+    try:
+        from aiohttp import web
+        from server import PromptServer
+
+        @PromptServer.instance.routes.get("/multigpu/status")
+        async def _multigpu_status(_request):
+            return web.json_response({
+                "pid": os.getpid(),
+                "allocator": _allocator_backend(),
+                "dynamic_vram": bool(getattr(comfy.memory_management, "aimdo_enabled", False)),
+                "aimdo": _aimdo_status_text(),
+                "dlpack_mode": _dlpack_mode(),
+                "distorch": dict(_DISTORCH_STATUS),
+            })
+
+        _STATUS_ROUTE_REGISTERED = True
+        logger.info("[MultiGPU] Registered read-only /multigpu/status")
+    except Exception as exc:
+        logger.debug("[MultiGPU] /multigpu/status not registered: %s", exc)
+
+_register_status_route()

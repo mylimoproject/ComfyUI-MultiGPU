@@ -13,10 +13,12 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
 1. Install the fork under `ComfyUI/custom_nodes/ComfyUI-MultiGPU` and restart
    ComfyUI. Keep the current flags (`--disable-pinned-memory`) for the first
    comparison.
-2. Run the doctor:
+2. Run the doctor, from the log or the live read-only route:
 
    ```bash
    python tools/mgpu_doctor.py --log <comfyui.log> --json
+   # or, while ComfyUI is running:
+   python tools/mgpu_doctor.py --comfy-url http://127.0.0.1:8188 --json
    ```
 
 3. Check the startup state in the log and the doctor output:

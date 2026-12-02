@@ -13,6 +13,7 @@ import importlib.metadata
 import json
 import os
 import sys
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +71,20 @@ def service_report(path):
     return report
 
 
+def service_from_url(base_url):
+    """Read the live /multigpu/status route; never initialize or change the service."""
+    url = base_url.rstrip("/") + "/multigpu/status"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            body = json.loads(response.read())
+        body["status"] = "ok"
+        body["source"] = "status_route"
+        body["url"] = url
+        return body
+    except Exception as exc:
+        return {"status": "unavailable", "reason": str(exc), "source": "status_route", "url": url}
+
+
 def default_log_path():
     return os.environ.get("COMFYUI_LOG") or ("comfyui.log" if Path("comfyui.log").is_file() else None)
 
@@ -77,13 +92,12 @@ def default_log_path():
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Report MultiGPU / CUDA / ComfyUI state (read-only)")
     parser.add_argument("--log", help="ComfyUI log path (default: COMFYUI_LOG or ./comfyui.log)")
+    parser.add_argument("--comfy-url", help="read the live /multigpu/status route instead of parsing a log")
     parser.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args(argv)
 
-    report = {
-        "standalone": standalone_report(),
-        "service": service_report(args.log or default_log_path()),
-    }
+    service = service_from_url(args.comfy_url) if args.comfy_url else service_report(args.log or default_log_path())
+    report = {"standalone": standalone_report(), "service": service}
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
