@@ -3,7 +3,6 @@ import logging
 import os
 import json
 import importlib
-import subprocess
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +25,7 @@ from .model_management_mgpu import (
     force_full_system_cleanup as force_full_system_cleanup,
 )
 from .telemetry import emit as _emit_state
+from .code_identity import CodeIdentity, read_git_identity
 
 WEB_DIRECTORY = "./web"
 MGPU_MM_LOG = False
@@ -530,33 +530,11 @@ def _dlpack_mode():
         return "unavailable"
     return getattr(getattr(module, "_wrap_for_dlpack", None), "_multigpu_dlpack_mode", "unavailable")
 
-_CODE_IDENTITY = None
+_CODE_IDENTITY = CodeIdentity(lambda: read_git_identity(Path(__file__).resolve().parent))
 
 def _code_identity():
-    """Return the checked-out code revision and dirty flag, captured once.
-
-    The startup state and the status route reuse this value; a disk checkout
-    that changed under an unrestarted process is not the code that is running.
-    """
-    global _CODE_IDENTITY
-    if _CODE_IDENTITY is not None:
-        return dict(_CODE_IDENTITY)
-    try:
-        root = str(Path(__file__).resolve().parent)
-        rev = subprocess.check_output(
-            ["git", "-C", root, "rev-parse", "HEAD"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        dirty = subprocess.check_output(
-            ["git", "-C", root, "status", "--porcelain"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-        _CODE_IDENTITY = {"rev": rev, "dirty": bool(dirty)}
-    except Exception:
-        _CODE_IDENTITY = {"rev": None, "dirty": None}
-    return dict(_CODE_IDENTITY)
+    """Return the startup code identity, captured once."""
+    return _CODE_IDENTITY.get()
 
 def _patch_comfy_sample_runtime_device():
     """Wrap Comfy sampling entrypoints so runtime device state matches the model load device."""

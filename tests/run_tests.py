@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ["p2p_registry.py", "dlpack_guard.py", "vram_math.py", "input_types.py", "wrappers.py", "telemetry.py", "distorch_2.py"]
+MODULES = ["p2p_registry.py", "dlpack_guard.py", "vram_math.py", "input_types.py", "wrappers.py", "telemetry.py", "distorch_2.py", "code_identity.py"]
 
 
 def main():
