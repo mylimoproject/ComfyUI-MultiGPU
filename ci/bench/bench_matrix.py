@@ -132,20 +132,26 @@ def telemetry_delta(log_path, before):
 
 
 def service_code_rev(args):
-    """Return (revision, source) from the running service, never a silent disk default."""
+    """Return (revision, source, dirty) from the running service, never a silent disk default."""
     if args.comfy_url:
         try:
             _, status = http_json("GET", f"{args.comfy_url.rstrip('/')}/multigpu/status", timeout=5)
             code = status.get("code", {}) if isinstance(status, dict) else {}
-            return code.get("rev"), "status_route"
+            return code.get("rev"), "status_route", code.get("dirty")
         except Exception:
             pass
     if args.service_dir and args.allow_disk_rev:
         try:
-            return resolve_rev(args.service_dir, "HEAD"), "disk"
+            rev = resolve_rev(args.service_dir, "HEAD")
+            dirty = bool(
+                subprocess.check_output(
+                    ["git", "-C", str(args.service_dir), "status", "--porcelain"], text=True
+                ).strip()
+            )
+            return rev, "disk", dirty
         except Exception:
-            return None, "unavailable"
-    return None, "unavailable"
+            return None, "unavailable", None
+    return None, "unavailable", None
 
 
 def preflight(args):
@@ -156,15 +162,18 @@ def preflight(args):
         "comfyui": stats.get("system", {}) if isinstance(stats, dict) else {},
         "devices": stats.get("devices", []) if isinstance(stats, dict) else [],
     }
-    actual, source = service_code_rev(args)
+    actual, source, dirty = service_code_rev(args)
     service["code_rev"] = actual
     service["code_source"] = source
+    service["code_dirty"] = dirty
     if args.expect_rev:
         if actual is None:
             raise SystemExit(
                 "service code identity unavailable: start a v3 service with /multigpu/status "
                 "or pass --allow-disk-rev for an independently restarted baseline receipt"
             )
+        if dirty:
+            raise SystemExit("service code is dirty; restart from a clean checkout before accepting a run")
         expected = resolve_rev(args.service_dir, args.expect_rev) if args.service_dir else args.expect_rev
         if actual != expected:
             raise SystemExit(f"revision mismatch: expected {expected}, found {actual} ({source})")
