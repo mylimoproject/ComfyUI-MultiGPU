@@ -530,12 +530,17 @@ def _dlpack_mode():
         return "unavailable"
     return getattr(getattr(module, "_wrap_for_dlpack", None), "_multigpu_dlpack_mode", "unavailable")
 
-def _code_identity():
-    """Return the checked-out code revision and dirty flag, or None when unavailable.
+_CODE_IDENTITY = None
 
-    The startup state captures this once; a disk checkout that changed under an
-    unrestarted process is not the code that is running.
+def _code_identity():
+    """Return the checked-out code revision and dirty flag, captured once.
+
+    The startup state and the status route reuse this value; a disk checkout
+    that changed under an unrestarted process is not the code that is running.
     """
+    global _CODE_IDENTITY
+    if _CODE_IDENTITY is not None:
+        return dict(_CODE_IDENTITY)
     try:
         root = str(Path(__file__).resolve().parent)
         rev = subprocess.check_output(
@@ -548,9 +553,10 @@ def _code_identity():
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-        return {"rev": rev, "dirty": bool(dirty)}
+        _CODE_IDENTITY = {"rev": rev, "dirty": bool(dirty)}
     except Exception:
-        return {"rev": None, "dirty": None}
+        _CODE_IDENTITY = {"rev": None, "dirty": None}
+    return dict(_CODE_IDENTITY)
 
 def _patch_comfy_sample_runtime_device():
     """Wrap Comfy sampling entrypoints so runtime device state matches the model load device."""
