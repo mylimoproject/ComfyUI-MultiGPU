@@ -55,12 +55,13 @@ def parse_service_log(text):
     }
     startup = next((s for s in states if s.get("event") == "startup"), None)
     if startup:
-        for key in ("allocator", "dynamic_vram", "aimdo", "dlpack_mode", "pid", "distorch"):
+        for key in ("allocator", "dynamic_vram", "aimdo", "dlpack_mode", "pid", "distorch", "code"):
             service[key] = startup.get(key)
     loads = [s for s in states if s.get("event") == "distorch_load"]
     if loads:
         last = loads[-1]
         service["distorch_last"] = last
+        service["last_load"] = last
         service["noop_count"] = last.get("noop_count")
     match = re.search(r"Device: (cuda:\d+).*?: (\w+)\s*$", text, re.MULTILINE)
     if match:

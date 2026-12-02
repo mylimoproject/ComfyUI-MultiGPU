@@ -17,20 +17,35 @@ graph. Agents prepare the harness; a Jose-run GPU session executes it.
 ## What to record per prompt
 
 - `prompt_id`, workflow hash, seed, model filename and hash, GPU identities.
-- Service revision (`git rev-parse HEAD`), MultiGPU tag, torch/CUDA versions,
-  ComfyUI flags (`--disable-dynamic-vram`, `--disable-pinned-memory`,
-  `--reserve-vram`), and the active ComfyUI log path.
+- The **running service's** code revision from `GET /multigpu/status`
+  (`code.rev`, captured at startup), not a fresh disk lookup. `--expect-rev`
+  is normalized with `git rev-parse --verify`; a short SHA is accepted. For the
+  uninstrumented baseline at `37a73fe`, pass `--allow-disk-rev` only with a
+  recorded restart receipt; otherwise the preflight fails closed.
+- Service flags from `/system_stats` (`system.argv`), MultiGPU tag, torch/CUDA
+  versions, and the active ComfyUI log path.
 - From the service log: the latest `MGPU_STATE` startup and load events
-  (`allocator`, `aimdo`, `dlpack_mode`, `distorch.bytes`, `noop_count`). A client
-  process cannot read these counters; the log is the handoff.
+  (`allocator`, `aimdo`, `dlpack_mode`, `distorch.bytes`, `distorch.resident`,
+  `noop_count`). A client process cannot read these counters; the log is the
+  handoff.
 - Wall time and, where ComfyUI exposes it, per-step time. Missing metrics are
   `null` with a reason, never zero.
 
 ## Rules
 
+- A run counts only when `/history` reports `status_str: success`,
+  `completed: true`, and an `execution_success` event. An error or
+  `execution_interrupted` entry is a failure even when it carries timing or
+  allocation data. `--required-node <id>` rejects a run whose sampler node was
+  served from `execution_cached`.
 - Each run has a hard timeout; a timeout is a failure, not a slow success.
 - A cached queue submission is not a new generation. Each measured prompt must
   produce a new output with a new `prompt_id`; warm-cache runs are labelled.
+- Residency evidence is the latest `distorch_load` event's `resident` map (bytes
+  by device), not a demand for a fresh loader log in every prompt window. A
+  warm-cache generation is valid when its sampler executed and the last load
+  shows positive donor residency; `--require-residency` and `--donor-device`
+  enforce that without failing a cached loader.
 - Missing telemetry or a missing service revision fails the run closed.
 - The baseline cannot use a harness path added by the candidate. If the baseline
   service lacks `MGPU_STATE`, record `service.status: stale_or_legacy` and use

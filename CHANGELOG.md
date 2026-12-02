@@ -37,10 +37,19 @@ This release targets 2 × RTX 5060 Ti 16 GB, no P2P, ComfyUI 0.41.x, torch
 ### Added
 
 - `MGPU_STATE` structured telemetry: startup (allocator, DynamicVRAM, aimdo
-  readiness, DLPack mode, DisTorch2 status) and per-load events.
+  readiness, DLPack mode, DisTorch2 status, startup code revision) and per-load
+  events (bytes moved, requested allocation, achieved `resident` bytes by device,
+  no-op count). The read-only `/multigpu/status` route exposes the same state;
+  `dynamic_bypass` is a capability flag and `dynamic_loads` counts actual
+  DynamicVRAM loads.
 - `tools/mgpu_doctor.py`: read-only report of standalone torch/CUDA/P2P values
-  and the running service's state from its log. Missing or stale service
-  telemetry is reported as `unavailable`/`stale_or_legacy`, never as zero.
+  and the running service's state from its log or `/multigpu/status`. Missing or
+  stale service telemetry is reported as `unavailable`/`stale_or_legacy`, never
+  as zero.
+- `ci/bench/bench_matrix.py` (tag `bench-harness-v1`): read-only benchmark client
+  that binds a run to the service's startup code revision, requires a successful
+  completed history, rejects cached-sampler runs, records the latest achieved
+  residency, and fails closed on a hang or missing metric.
 - `tests/` unit suite (25 tests) covering the P2P fallback, device-aligned
   DLPack, parametrized VRAM math, shallow input copies and telemetry parsing.
 - CI: ruff, Python 3.10/3.12 unit tests, and a CPU ComfyUI 0.41 import smoke.

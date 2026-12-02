@@ -33,7 +33,9 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
      method), not a failure by itself.
 4. Run one short Wan 2.2 graph and one short LTX graph. For each:
    - no `cudaErrorIllegalAddress` and no process abort;
-   - the DisTorch2 load reports `bytes > 0` and `noop_count: 0`;
+   - the DisTorch2 load reports `bytes > 0`, `noop_count: 0`, and a `resident`
+     map with positive bytes on the donor device; a warm-cache generation may
+     reuse the latest load event, provided its sampler actually executed;
    - the doctor's `service` section matches the log.
 5. Optional throughput comparison: two workers pinned with
    `CUDA_VISIBLE_DEVICES=0` and `CUDA_VISIBLE_DEVICES=1`, same graph and seed.
@@ -43,7 +45,9 @@ Jose-run. Agents do not install, restart ComfyUI or run a take on the ROG.
 
 - The startup state matches all five values above.
 - Both graphs complete without the upstream abort.
-- No `noop_count` increment on a real DisTorch2 load.
+- No `noop_count` increment on a real DisTorch2 load, and the latest load's
+  `resident` shows positive donor bytes (or the run is explicitly a warm-cache
+  generation with a cached loader and an executed sampler).
 - The doctor reports `service.status: ok` with the same allocator/aimdo values
   as the log.
 

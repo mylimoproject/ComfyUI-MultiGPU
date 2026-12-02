@@ -21,7 +21,11 @@ an observation, not a guarantee for older aimdo builds or other model families.
 ## What v3.0 does
 
 - Adds `DISTORCH_STATUS` with `patched`, `dynamic_bypass`, `dynamic_loads`,
-  `noop_count`, `last_loaded_bytes` and `last_allocation`.
+  `noop_count`, `last_loaded_bytes`, `last_allocation`, `last_resident`.
+- `last_resident` records achieved bytes by device for the modules in the load
+  list, and the `distorch_load` event carries the same map as `resident`. This
+  is the achieved-placement evidence; it does not require newly moved bytes, so
+  a warm cache can show positive donor residency without a fresh loader event.
 - `dynamic_bypass` is a capability flag: `ModelPatcherDynamic` defines its own
   `partially_load`, so the base patch cannot be assumed to run. It is not a
   failure by itself.

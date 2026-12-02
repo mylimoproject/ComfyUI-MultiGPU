@@ -5,9 +5,9 @@ def test_distorch_status_surface_is_present():
     path = os.path.join(os.path.dirname(__file__), "..", "distorch_2.py")
     source = open(path, encoding="utf-8").read()
     assert "DISTORCH_STATUS = {" in source
-    for key in ("patched", "dynamic_bypass", "dynamic_loads", "noop_count", "last_loaded_bytes", "last_allocation"):
+    for key in ("patched", "dynamic_bypass", "dynamic_loads", "noop_count", "last_loaded_bytes", "last_allocation", "last_resident"):
         assert f'"{key}"' in source
-    assert 'emit_state(' in source
+    assert "resident=resident" in source
     assert '"distorch_load"' in source
     assert "ModelPatcherDynamic overrides partially_load" in source
     assert "--disable-dynamic-vram" in source

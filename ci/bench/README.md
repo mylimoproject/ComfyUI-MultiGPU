@@ -3,11 +3,13 @@
 A read-only ComfyUI client for the MultiGPU v3 comparison. The harness lives
 outside the service checkout and records:
 
-- the service revision (normalized from a short SHA), ComfyUI system stats and
-  the visible device names;
-- each prompt's `prompt_id`, `/history` completion, `execution_cached` nodes and
-  service-side start/success timestamps;
-- the `MGPU_STATE` telemetry window from the active ComfyUI log.
+- the running service's code revision from `/multigpu/status` (`code.rev`,
+  captured at startup) or, for the uninstrumented baseline only, an explicitly
+  allowed restarted checkout HEAD;
+- each prompt's `prompt_id`, `/history` success/interruption/completion,
+  `execution_cached` nodes and service-side start/success timestamps;
+- the `MGPU_STATE` telemetry window and the latest `distorch_load` event with
+  its achieved per-device `resident` bytes.
 
 It never installs, downloads, changes models or writes inside the service.
 Missing telemetry is reported as `unavailable`/`stale_or_legacy`; it is never
@@ -22,9 +24,15 @@ python ci/bench/bench_matrix.py \
   --timeout-s 900 \
   --service-dir ~/ComfyUI \
   --expect-rev 37a73fe \
+  --allow-disk-rev \
   --log ~/comfyui.log \
   --out baseline.json
 ```
+
+`--expect-rev` is normalized with `git rev-parse --verify`; a short SHA is
+accepted. The candidate uses `/multigpu/status`; the baseline at `37a73fe` has
+no route, so `--allow-disk-rev` is required and the report records
+`code_source: disk`. Pair it with a recorded restart receipt.
 
 The baseline service (upstream at `37a73fe`) does not contain this harness. Run
 the harness from a separate `~/mgpu-bench` checkout (tag
@@ -32,10 +40,16 @@ the harness from a separate `~/mgpu-bench` checkout (tag
 
 ## Exit codes
 
-- `0`: every run completed, at least one uncached timed run, no hang.
+- `0`: every run completed, at least one uncached timed run, no hang, no failed
+  or interrupted run, and any required telemetry/residency is present.
 - `3`: a hang or timeout (the harness sends `/interrupt`).
-- `4`: no timed run or required telemetry missing.
+- `4`: no timed run, a failed/interrupted run, or required telemetry/residency
+  missing.
 
-`execution_cached` runs are counted but excluded from the timing median; they
-are not treated as new generations. A missing service revision or a revision
-mismatch aborts before any prompt is submitted.
+A history entry counts only when `status_str` is `success`, `completed` is true,
+and an `execution_success` event is present. `execution_cached` runs are counted
+but excluded from the timing median; `--required-node <id>` rejects a cached
+sampler. Residency is read from the latest load's `resident` map, so a warm
+cache is valid when its sampler executed and donor bytes are positive.
+`--require-residency --donor-device cuda:1` enforces that. A missing service
+revision or a revision mismatch aborts before any prompt is submitted.

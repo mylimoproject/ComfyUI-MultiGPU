@@ -1,10 +1,16 @@
 import subprocess
 
-from ci.bench.bench_matrix import parse_history, resolve_rev, summarize, telemetry_delta
+from ci.bench.bench_matrix import (
+    parse_history,
+    required_node_cached,
+    resolve_rev,
+    summarize,
+    telemetry_delta,
+)
 
 
-def _history(messages):
-    return {"status": {"status_str": "success", "messages": messages}}
+def _history(messages, status_str="success"):
+    return {"status": {"status_str": status_str, "messages": messages}}
 
 
 def test_parse_history_cached_and_service_duration():
@@ -20,15 +26,48 @@ def test_parse_history_cached_and_service_duration():
     assert parsed["duration_s"] == 1.5
 
 
-def test_summarize_excludes_cached_and_hangs():
+def test_interrupted_history_with_valid_timing_is_not_completed():
+    entry = _history(
+        [
+            ["execution_start", {"timestamp": 1000}],
+            ["execution_interrupted", {}],
+            ["execution_success", {"timestamp": 2500}],
+        ],
+        status_str="error",
+    )
+    parsed = parse_history(entry)
+    assert parsed["completed"] is False
+    assert parsed["interrupted"] is True
+    assert parsed["success_event"] is True
+    assert parsed["duration_s"] == 1.5
+    assert summarize([parsed])["timed"] == 0
+    assert summarize([parsed])["failed"] == 1
+
+
+def test_required_node_cached_detects_the_sampler_cache_hit():
+    parsed = {"cached_nodes": ["10", "20"]}
+    assert required_node_cached(parsed, "10") is True
+    assert required_node_cached(parsed, "30") is False
+    assert required_node_cached(parsed, None) is False
+
+
+def test_summarize_excludes_cached_failed_and_hangs():
     runs = [
-        {"duration_s": 2.0, "cached": False, "hang": False},
-        {"duration_s": 4.0, "cached": False, "hang": False},
-        {"duration_s": 1.0, "cached": True, "hang": False},
-        {"duration_s": None, "cached": False, "hang": True},
+        {"duration_s": 2.0, "cached": False, "hang": False, "completed": True},
+        {"duration_s": 4.0, "cached": False, "hang": False, "completed": True},
+        {"duration_s": 1.0, "cached": True, "hang": False, "completed": True},
+        {"duration_s": None, "cached": False, "hang": True, "completed": False},
+        {"duration_s": 0.5, "cached": False, "hang": False, "completed": False, "failed": True},
     ]
     summary = summarize(runs)
-    assert summary == {"runs": 4, "timed": 2, "cached": 1, "hangs": 1, "median_duration_s": 3.0}
+    assert summary == {
+        "runs": 5,
+        "timed": 2,
+        "cached": 1,
+        "failed": 1,
+        "hangs": 1,
+        "median_duration_s": 3.0,
+    }
 
 
 def test_resolve_rev_normalizes_a_short_sha(tmp_path):
@@ -46,20 +85,23 @@ def test_resolve_rev_normalizes_a_short_sha(tmp_path):
     assert short == full
 
 
-def test_telemetry_delta_reads_only_state_lines(tmp_path):
+def test_telemetry_delta_reads_the_latest_load_and_residency(tmp_path):
     log = tmp_path / "comfyui.log"
     log.write_text(
         "[INFO] Device: cuda:0 NVIDIA GeForce RTX 5060 Ti : cudaMallocAsync\n"
-        'MGPU_STATE {"event": "startup", "allocator": "cudaMallocAsync"}\n'
-        'MGPU_STATE {"event": "distorch_load", "bytes": 1024, "noop_count": 0}\n'
+        'MGPU_STATE {"event": "startup", "allocator": "cudaMallocAsync", "code": {"rev": "abc"}}\n'
+        'MGPU_STATE {"event": "distorch_load", "bytes": 1024, "resident": {"cuda:0": 512, "cuda:1": 1024}, "noop_count": 0}\n'
     )
     delta = telemetry_delta(log, 1)
     assert delta["status"] == "ok"
     assert delta["new_state_events"] == 1
     assert delta["latest"]["event"] == "distorch_load"
+    assert delta["latest_load"]["resident"]["cuda:1"] == 1024
 
 
-def test_telemetry_delta_missing_log_is_unavailable(tmp_path):
-    delta = telemetry_delta(tmp_path / "missing.log", 0)
-    assert delta["status"] == "unavailable"
-    assert "new_state_events" not in delta
+def test_telemetry_delta_without_a_load_has_no_residency_claim(tmp_path):
+    log = tmp_path / "comfyui.log"
+    log.write_text('MGPU_STATE {"event": "startup", "allocator": "cudaMallocAsync"}\n')
+    delta = telemetry_delta(log, 0)
+    assert delta["status"] == "ok"
+    assert delta["latest_load"] is None

@@ -3,6 +3,7 @@ import logging
 import os
 import json
 import importlib
+import subprocess
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -529,6 +530,28 @@ def _dlpack_mode():
         return "unavailable"
     return getattr(getattr(module, "_wrap_for_dlpack", None), "_multigpu_dlpack_mode", "unavailable")
 
+def _code_identity():
+    """Return the checked-out code revision and dirty flag, or None when unavailable.
+
+    The startup state captures this once; a disk checkout that changed under an
+    unrestarted process is not the code that is running.
+    """
+    try:
+        root = str(Path(__file__).resolve().parent)
+        rev = subprocess.check_output(
+            ["git", "-C", root, "rev-parse", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        dirty = subprocess.check_output(
+            ["git", "-C", root, "status", "--porcelain"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        return {"rev": rev, "dirty": bool(dirty)}
+    except Exception:
+        return {"rev": None, "dirty": None}
+
 def _patch_comfy_sample_runtime_device():
     """Wrap Comfy sampling entrypoints so runtime device state matches the model load device."""
     sample_fn = getattr(comfy_sample, "sample", None)
@@ -822,6 +845,7 @@ _emit_state(
     aimdo=_aimdo_status_text(),
     dlpack_mode=_dlpack_mode(),
     distorch=dict(_DISTORCH_STATUS),
+    code=_code_identity(),
     pid=os.getpid(),
 )
 
@@ -845,6 +869,7 @@ def _register_status_route():
                 "aimdo": _aimdo_status_text(),
                 "dlpack_mode": _dlpack_mode(),
                 "distorch": dict(_DISTORCH_STATUS),
+                "code": _code_identity(),
             })
 
         _STATUS_ROUTE_REGISTERED = True

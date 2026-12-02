@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Benchmark Matrix — a read-only ComfyUI client for the MultiGPU comparison.
 
-The harness lives outside the service checkout. It records the service revision,
-the active flags, the GPU names, each prompt's history and the ``MGPU_STATE``
-telemetry window. It never writes models, never installs anything, and fails
-closed when a required metric or a revision is missing.
+The harness lives outside the service checkout. It records the service revision
+from the live /multigpu/status route (or an explicitly allowed disk lookup for
+the uninstrumented baseline), the active flags, the GPU names, each prompt's
+history and the MGPU_STATE telemetry window. It never writes models, installs
+anything, or changes the service.
 
 Usage:
   python bench_matrix.py --workflow wf.json --runs 3 --timeout-s 900 \
-    --service-dir ~/ComfyUI --expect-rev 37a73fe \
+    --service-dir ~/ComfyUI --expect-rev 37a73fe --allow-disk-rev \
     --log ~/comfyui.log --out report.json
 """
 
@@ -26,10 +27,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 try:
-    from telemetry import parse_service_log, parse_state_lines
+    from telemetry import parse_state_lines
 except Exception:  # the harness is usable from a standalone copy
     parse_state_lines = None
-    parse_service_log = None
 
 
 def http_json(method, url, payload=None, timeout=30):
@@ -47,10 +47,13 @@ def resolve_rev(service_dir, rev):
 
 
 def parse_history(entry):
-    """Extract completion, cache and service-side timing from one /history entry."""
+    """Extract completion, interruption, cache and service-side timing from one /history entry."""
     status = entry.get("status", {}) if isinstance(entry, dict) else {}
     messages = status.get("messages", []) or []
+    status_str = status.get("status_str")
     cached_nodes = []
+    interrupted = status_str in ("error", "interrupted")
+    success_event = False
     start = None
     end = None
     for message in messages:
@@ -59,28 +62,53 @@ def parse_history(entry):
         name, payload = message[0], message[1]
         if name == "execution_cached":
             cached_nodes = payload.get("nodes", []) or []
-        elif name in ("execution_start", "execution_success"):
-            stamp = payload.get("timestamp")
-            if name == "execution_start":
-                start = stamp
-            else:
-                end = stamp
+        elif name == "execution_interrupted":
+            interrupted = True
+        elif name == "execution_success":
+            success_event = True
+            if payload.get("timestamp") is not None:
+                end = payload.get("timestamp")
+        elif name == "execution_start":
+            start = payload.get("timestamp")
     duration = (end - start) / 1000.0 if start is not None and end is not None else None
+    completed = status_str == "success" and success_event and not interrupted
     return {
-        "completed": status.get("status_str") == "success",
+        "completed": completed,
+        "interrupted": interrupted,
+        "success_event": success_event,
+        "status_str": status_str,
         "cached_nodes": cached_nodes,
         "cached": bool(cached_nodes),
         "duration_s": duration,
     }
 
 
+def required_node_cached(parsed, node):
+    """True when the workflow's required sampler node was served from cache."""
+    return bool(node) and node in parsed.get("cached_nodes", [])
+
+
 def summarize(runs):
-    """Median of non-cached, non-hang durations; counts are explicit, never zeros of convenience."""
-    timed = [r["duration_s"] for r in runs if r.get("duration_s") is not None and not r.get("cached") and not r.get("hang")]
+    """Median of completed, uncached runs; every exclusion is counted, never hidden."""
+    timed = [
+        r["duration_s"]
+        for r in runs
+        if r.get("duration_s") is not None
+        and r.get("completed")
+        and not r.get("cached")
+        and not r.get("hang")
+        and not r.get("failed")
+        and not r.get("interrupted")
+    ]
     return {
         "runs": len(runs),
         "timed": len(timed),
         "cached": sum(1 for r in runs if r.get("cached")),
+        "failed": sum(
+            1
+            for r in runs
+            if r.get("failed") or r.get("interrupted") or (not r.get("completed") and not r.get("hang"))
+        ),
         "hangs": sum(1 for r in runs if r.get("hang")),
         "median_duration_s": statistics.median(timed) if timed else None,
     }
@@ -88,17 +116,36 @@ def summarize(runs):
 
 def telemetry_delta(log_path, before):
     if not log_path:
-        return {"status": "unavailable", "reason": "no log given"}
+        return {"status": "unavailable", "reason": "no log given", "latest_load": None}
     path = Path(log_path)
     if not path.is_file():
-        return {"status": "unavailable", "reason": "log not found", "log_path": str(path)}
+        return {"status": "unavailable", "reason": "log not found", "log_path": str(path), "latest_load": None}
     text = path.read_text(encoding="utf-8", errors="replace")
     states = parse_state_lines(text) if parse_state_lines else []
+    loads = [s for s in states if s.get("event") == "distorch_load"]
     return {
         "status": "ok" if states else "stale_or_legacy",
         "new_state_events": len(states) - before,
         "latest": states[-1] if states else None,
+        "latest_load": loads[-1] if loads else None,
     }
+
+
+def service_code_rev(args):
+    """Return (revision, source) from the running service, never a silent disk default."""
+    if args.comfy_url:
+        try:
+            _, status = http_json("GET", f"{args.comfy_url.rstrip('/')}/multigpu/status", timeout=5)
+            code = status.get("code", {}) if isinstance(status, dict) else {}
+            return code.get("rev"), "status_route"
+        except Exception:
+            pass
+    if args.service_dir and args.allow_disk_rev:
+        try:
+            return resolve_rev(args.service_dir, "HEAD"), "disk"
+        except Exception:
+            return None, "unavailable"
+    return None, "unavailable"
 
 
 def preflight(args):
@@ -109,23 +156,19 @@ def preflight(args):
         "comfyui": stats.get("system", {}) if isinstance(stats, dict) else {},
         "devices": stats.get("devices", []) if isinstance(stats, dict) else [],
     }
-    if args.service_dir:
-        try:
-            actual = resolve_rev(args.service_dir, "HEAD")
-            service["rev"] = actual
-            if args.expect_rev:
-                expected = resolve_rev(args.service_dir, args.expect_rev)
-                service["expected_rev"] = expected
-                if actual != expected:
-                    raise SystemExit(f"revision mismatch: expected {expected}, found {actual}")
-        except SystemExit:
-            raise
-        except Exception as exc:
-            service["rev_error"] = str(exc)
-            if args.expect_rev:
-                raise SystemExit(f"cannot verify the service revision: {exc}")
-    elif args.expect_rev:
-        raise SystemExit("--expect-rev requires --service-dir")
+    actual, source = service_code_rev(args)
+    service["code_rev"] = actual
+    service["code_source"] = source
+    if args.expect_rev:
+        if actual is None:
+            raise SystemExit(
+                "service code identity unavailable: start a v3 service with /multigpu/status "
+                "or pass --allow-disk-rev for an independently restarted baseline receipt"
+            )
+        expected = resolve_rev(args.service_dir, args.expect_rev) if args.service_dir else args.expect_rev
+        if actual != expected:
+            raise SystemExit(f"revision mismatch: expected {expected}, found {actual} ({source})")
+        service["expected_rev"] = expected
     return service
 
 
@@ -136,7 +179,6 @@ def run_one(args, workflow):
         raise RuntimeError(f"prompt submit failed: status={status} body={response!r}")
     prompt_id = response["prompt_id"]
     deadline = started + args.timeout_s
-    last = None
     while time.monotonic() < deadline:
         try:
             _, history = http_json("GET", f"{args.base_url}/history/{prompt_id}")
@@ -145,6 +187,13 @@ def run_one(args, workflow):
                 parsed = parse_history(last)
                 parsed["prompt_id"] = prompt_id
                 parsed["wall_s"] = round(time.monotonic() - started, 3)
+                if not parsed["completed"]:
+                    parsed["failed"] = True
+                    parsed["error"] = parsed.get("status_str") or "not_completed"
+                if required_node_cached(parsed, args.required_node):
+                    parsed["cached_sampler"] = True
+                    parsed["failed"] = True
+                    parsed["completed"] = False
                 return parsed
         except urllib.error.HTTPError:
             pass
@@ -153,22 +202,37 @@ def run_one(args, workflow):
         http_json("POST", f"{args.base_url}/interrupt", {})
     except Exception:
         pass
-    return {"prompt_id": prompt_id, "hang": True, "cached": False, "duration_s": None, "wall_s": round(time.monotonic() - started, 3)}
+    return {
+        "prompt_id": prompt_id,
+        "hang": True,
+        "cached": False,
+        "completed": False,
+        "failed": False,
+        "duration_s": None,
+        "wall_s": round(time.monotonic() - started, 3),
+    }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run one ComfyUI workflow N times and record timing and telemetry")
     parser.add_argument("--base-url", default="http://127.0.0.1:8188")
+    parser.add_argument("--comfy-url", help="URL for the live /multigpu/status route (defaults to --base-url)")
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--timeout-s", type=int, required=True)
     parser.add_argument("--service-dir")
     parser.add_argument("--expect-rev")
+    parser.add_argument("--allow-disk-rev", action="store_true", help="baseline only: trust the restarted checkout HEAD")
+    parser.add_argument("--required-node", help="sampler node id that must not be served from cache")
     parser.add_argument("--log")
     parser.add_argument("--out", default="bench-report.json")
     parser.add_argument("--client-id", default="mgpu-bench")
     parser.add_argument("--require-telemetry", action="store_true")
+    parser.add_argument("--require-residency", action="store_true")
+    parser.add_argument("--donor-device", help="e.g. cuda:1 or cpu; requires positive resident bytes there")
     args = parser.parse_args(argv)
+    if args.comfy_url is None:
+        args.comfy_url = args.base_url
 
     workflow = json.loads(Path(args.workflow).read_text(encoding="utf-8"))
     before_states = 0
@@ -180,10 +244,21 @@ def main(argv=None):
         report["runs"].append(run_one(args, workflow))
     report["telemetry"] = telemetry_delta(args.log, before_states)
     report["summary"] = summarize(report["runs"])
-    report["proven"] = report["summary"]["hangs"] == 0 and report["summary"]["timed"] > 0
+    report["proven"] = (
+        report["summary"]["hangs"] == 0
+        and report["summary"]["failed"] == 0
+        and report["summary"]["timed"] > 0
+    )
     if args.require_telemetry and report["telemetry"]["status"] != "ok":
         report["proven"] = False
         report["telemetry_failure"] = "required telemetry missing or stale"
+    if args.require_residency:
+        latest = report["telemetry"].get("latest_load")
+        resident = latest.get("resident", {}) if isinstance(latest, dict) else {}
+        keys = [args.donor_device] if args.donor_device else [k for k in resident if k != "cuda:0"]
+        if not latest or not any(resident.get(k, 0) > 0 for k in keys):
+            report["proven"] = False
+            report["residency_failure"] = f"no positive resident bytes for {keys or 'a donor device'} in the latest load"
     Path(args.out).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(report["summary"], sort_keys=True))
     if not report["proven"]:

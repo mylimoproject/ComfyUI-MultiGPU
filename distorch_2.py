@@ -23,6 +23,7 @@ DISTORCH_STATUS = {
     "noop_count": 0,
     "last_loaded_bytes": 0,
     "last_allocation": None,
+    "last_resident": {},
 }
 
 
@@ -333,6 +334,13 @@ def register_patched_safetensor_modelpatcher():
 
             self.model.device = device_to
 
+            resident = {}
+            for _size, _name, module_object, _params in loading:
+                for parameter in module_object.parameters(recurse=False):
+                    key = str(parameter.device)
+                    resident[key] = resident.get(key, 0) + parameter.numel() * parameter.element_size()
+            DISTORCH_STATUS["last_resident"] = resident
+
             logger.info("[MultiGPU DisTorch V2] DisTorch loading completed.")
             logger.info(f"[MultiGPU DisTorch V2] Total memory: {mem_counter / (1024 * 1024):.2f}MB")
 
@@ -350,6 +358,7 @@ def register_patched_safetensor_modelpatcher():
                 "distorch_load",
                 bytes=mem_counter,
                 allocation=allocations,
+                resident=resident,
                 noop_count=DISTORCH_STATUS["noop_count"],
             )
 
