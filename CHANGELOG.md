@@ -81,7 +81,7 @@ path.
   and the running service's state from its log or `/multigpu/status`. Missing or
   stale service telemetry is reported as `unavailable`/`stale_or_legacy`, never
   as zero.
-- `ci/bench/bench_matrix.py` (tag `bench-harness-v3`): read-only benchmark client
+- `ci/bench/bench_matrix.py` (tag `bench-harness-v4`, first cut as `bench-harness-v3`): read-only benchmark client
   that binds a run to the service's startup code revision, requires a successful
   completed history, rejects cached-sampler runs, records the latest achieved
   residency, and fails closed on a hang or missing metric.

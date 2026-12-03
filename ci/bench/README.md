@@ -59,8 +59,10 @@ no route, so `--allow-disk-rev` is required and the report records
 `code_source: disk`. Pair it with a recorded restart receipt.
 
 The baseline service (upstream at `37a73fe`) does not contain this harness. Run
-the harness from a separate `~/mgpu-bench` checkout (tag
-`bench-harness-v3`), so the candidate path never supplies the baseline tool.
+the harness from a separate `~/mgpu-bench` checkout (tag `bench-harness-v4`),
+so the candidate path never supplies the baseline tool. `bench-harness-v4`
+contains both shipped workflow graphs and the v3.0.2 required-node fix; the
+older `bench-harness-v3` does not.
 
 ## Exit codes
 

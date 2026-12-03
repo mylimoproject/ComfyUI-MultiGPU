@@ -5,13 +5,17 @@ ComfyUI 0.41.0, torch 2.11.0+cu128, v3.0.0.
 
 ## Same graph, one variable: the loader
 
-Prompt, seed (20261202), size (736×1280 → stage-1 384×640), 97 frames, 8+3
-distilled sigmas, dual CFG 1.0, and the LTX spatial upsampler are identical.
+Prompt, seed (20261202), size (768×1280 output, 736×1280 after the wrapper's
+center crop; stage-1 384×640), 97 frames, 8+3 distilled sigmas, dual CFG 1.0,
+and the LTX spatial upsampler are identical.
 
 | Loader | Time | Result |
 |---|---|---|
 | `UnetLoaderGGUF` (single device) | 95.0 s | success |
 | `UnetLoaderGGUFDisTorch2MultiGPU` (compute cuda:0, donor cuda:1, 6 GB vvram) | 100.1 s | success |
+
+A second pair on the live 0.44.2 engine used the shipped T2V graphs at the same
+stage-1 size and fresh seeds: single 90.0 s, DisTorch2 100.0 s.
 
 DisTorch2 costs about **5%** at this size. Weights split, compute does not:
 that is the expected shape on a no-P2P pair. The split buys **capacity**
