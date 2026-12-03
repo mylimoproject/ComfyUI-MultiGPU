@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.0.1 — 2026-12-02
+
+Closes the round-3 harness gap: the benchmark now ships executable graphs.
+
+### Added
+
+- `ci/bench/workflows/ltx25_t2v_single.json` (baseline, `UnetLoaderGGUF`) and
+  `ci/bench/workflows/ltx25_t2v_distorch2.json` (candidate, compute `cuda:0`,
+  donor `cuda:1`, 6 GB vvram): fixed 736×1280, 97-frame LTX 2.5 T2V graphs with
+  one `RandomNoise` node feeding both samplers. Required node `12`, output node
+  `20`. Both were executed on the ROG.
+- `tests/test_bench.py::test_shipped_ltx_workflows_are_valid_benchmark_contracts`
+  validates both files against the harness contract in CI.
+
+### Changed
+
+- `docs/BENCHMARK.md` and `ci/bench/README.md` name the shipped graphs and the
+  exact commands; the Wan 2.2 matrix row is replaced (Wan retired).
+
 ## 3.0.0 — 2026-12-02
 
 Maintained fork of `pollockjj/ComfyUI-MultiGPU` (upstream archived 2026-09-30).

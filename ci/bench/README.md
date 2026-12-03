@@ -31,6 +31,25 @@ python ci/bench/bench_matrix.py \
   --out baseline.json
 ```
 
+Two LTX 2.5 graphs ship with the harness and need no path editing:
+
+```bash
+python ci/bench/bench_matrix.py \
+  --workflow ci/bench/workflows/ltx25_t2v_single.json \
+  --required-node 12 --output-node 20 \
+  --runs 3 --timeout-s 900 --out baseline.json
+
+python ci/bench/bench_matrix.py \
+  --workflow ci/bench/workflows/ltx25_t2v_distorch2.json \
+  --required-node 12 --output-node 20 \
+  --require-residency --donor-device cuda:1 \
+  --runs 3 --timeout-s 900 --out candidate.json
+```
+
+Both render 736×1280, 97 frames with audio. Node `12` is the single seed node
+feeding both samplers and node `20` is the `SaveVideo` output;
+`tests/test_bench.py` asserts that contract in CI.
+
 `--expect-rev` is normalized with `git rev-parse --verify`; a short SHA is
 accepted. `--required-node` is mandatory: it must name a sampler node with a
 `seed` or `noise_seed` input, and `--output-node` must name an output reachable

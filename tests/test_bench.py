@@ -180,3 +180,20 @@ def test_load_event_from_another_pid_is_rejected(tmp_path):
     delta = telemetry_delta(log, 0, 111)
     assert delta["status"] == "ok"
     assert delta["latest_load"] is None
+
+
+def test_shipped_ltx_workflows_are_valid_benchmark_contracts():
+    from pathlib import Path
+    import json
+
+    root = Path(__file__).resolve().parents[1] / "ci" / "bench" / "workflows"
+    expected_loader = {
+        "ltx25_t2v_single.json": "UnetLoaderGGUF",
+        "ltx25_t2v_distorch2.json": "UnetLoaderGGUFDisTorch2MultiGPU",
+    }
+    for name, loader in expected_loader.items():
+        workflow = json.loads((root / name).read_text(encoding="utf-8"))
+        validate_required_node(workflow, "12", "20")
+        assert workflow["1"]["class_type"] == loader
+        assert workflow["20"]["class_type"] == "SaveVideo"
+        assert workflow["12"]["inputs"]["noise_seed"] is not None

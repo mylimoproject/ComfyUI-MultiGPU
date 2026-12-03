@@ -62,11 +62,21 @@ graph. Agents prepare the harness; a Jose-run GPU session executes it.
 
 ## Graph inputs and X10
 
-No model graph is shipped in `ci/bench/`. The operator supplies the baseline,
-candidate and F4 graphs and records their SHA-256, sampler node id and output
-node id in `docs/acceptance/rog-<date>.md`; the harness rejects a sampler that
-does not feed the output. Model paths and node ids are environment-specific, so
-a fabricated fixture is worse than no fixture.
+Two LTX 2.5 T2V graphs are shipped, byte-fixed and exercised on the ROG:
+
+- `ci/bench/workflows/ltx25_t2v_single.json` — baseline, `UnetLoaderGGUF`.
+- `ci/bench/workflows/ltx25_t2v_distorch2.json` — candidate, compute `cuda:0`,
+  donor `cuda:1`, 6 GB vvram.
+
+Both are 736×1280 (stage-1 384×640), 97 frames, 8+3 distilled sigmas, one
+`RandomNoise` node feeding both samplers: **required node `12`, output node
+`20`**. `tests/test_bench.py` validates both files against those ids in CI.
+They need the LTX 2.5 Q3 GGUF, the gemma4 LTX encoder, both LTX VAEs and the
+latent upscaler in the model paths; they render audio as well as video.
+
+Any other graph remains operator-supplied: record its SHA-256, sampler node id
+and output node id in `docs/acceptance/rog-<date>.md`; the harness rejects a
+sampler that does not feed the output.
 
 The v3.0 harness reports total wall or service duration, completion/failure and
 achieved residency. It does not report s/it or peak per-GPU VRAM, and v3.0 does
@@ -91,8 +101,9 @@ report with `code_source: disk` is not evidence.
 
 ## Suggested matrix
 
-1. Wan 2.2 A14B FP8/GGUF, one 5 s take, DisTorch2 donor `cpu`.
-2. LTX 2.5, one 5 s take, device `cuda:1` if the graph supports it.
+1. LTX 2.5 shipped T2V graph, baseline `ltx25_t2v_single.json`, 3 runs.
+2. LTX 2.5 shipped T2V graph, candidate `ltx25_t2v_distorch2.json`, 3 runs,
+   `--require-residency --donor-device cuda:1`.
 3. MiniMax H3 GGUF, one 5 s take, static split across both cards.
 4. Optional: two independent workers vs one DisTorch worker, same graph and
    seed, for throughput only.
