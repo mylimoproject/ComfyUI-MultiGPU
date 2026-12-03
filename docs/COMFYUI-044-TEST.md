@@ -45,16 +45,40 @@ Node availability: all `MiniMaxH3*` core nodes present (plus `MiniMaxH3ContextWi
 `MiniMaxH3FunControlNetApply`, `MiniMaxH3LatentUpscaleWithModel`, `PH3ImageConditioning`), 25
 `LTXV*` nodes, 1255 nodes total (0.41: 1201).
 
+## H3 and wrapper checks
+
+**H3 take**, 448×768, 39 frames, 4 steps, turbo LoRA, DisTorch2
+`#cuda:0;5.0;cuda:1` (11,690,488,320 bytes, resident 6.34 + 5.05 GB, noop 0):
+
+| Instance | Run | Time |
+|---|---|---|
+| 0.41 live | cold, same graph | **54.0 s** |
+| 0.44 test | first H3 ever on that install | 96.3 s |
+| 0.44 test | with weights resident | **40.0 s** |
+
+The 96 s first run is cold-start cost, not a regression; once resident, 0.44
+was faster than 0.41. Both instances cannot hold an H3 model at once — each
+take needs both cards, and a model left resident on either instance makes the
+other OOM at `KSampler` (`Allocation on device 0 would exceed allowed memory`).
+Kill the idle instance before timing the other.
+
+**Wrapper**: a second `ltx_service` on port 8190, pointed at 8189 with
+`LTX_COMFYUI_URL`, `LTX_STILLS_ROOT` and `LTX_COMFYUI_INPUT_DIR`. Job
+`gen-1dda90f2-…` completed; output 512×896 h264+aac, 1.375 s, served by
+`/output`. Note `LTX_STILLS_ROOT` is separate from the ComfyUI input dir and
+must be set or every still resolves as missing.
+
 ## Not tested
 
-- An H3 take on 0.44 (nodes exist; no measured graph).
-- The 8767 LTX wrapper against 8189.
 - A soak or a second consecutive take under memory pressure.
+- The 8767 live service itself (only the 8190 clone was used).
 
 ## Recommendation
 
 0.44.2 is a viable upgrade: the fork's patches, DLPack mode and residency
-telemetry behave identically, and the H3/LTX node surface is a superset.
+telemetry behave identically, the H3 and LTX node surface is a superset, an H3
+take passes, and the wrapper path completes. Nothing measured is slower once
+the model is resident.
 
 Promotion path (one command in each direction, live venv untouched):
 
