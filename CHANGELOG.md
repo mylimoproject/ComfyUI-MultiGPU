@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.4 — 2026-12-02
+
+Docs-only. Records the supervised relaunch that finishes the v3.0.2 deployment
+receipt: the ROG service now runs under `comfyui.service` (inference.slice, log
+drop-in) at the same revision, and a fresh 109.8 s take on that PID proved donor
+residency with `noop_count: 0`.
+
 ## 3.0.3 — 2026-12-02
 
 Docs-only release; the runtime code is unchanged from 3.0.2.
