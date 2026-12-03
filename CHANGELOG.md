@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.0.3 — 2026-12-02
+
+Docs-only release; the runtime code is unchanged from 3.0.2.
+
+### Added
+
+- `docs/acceptance/rog-2026-12-02.md` now carries a **deployment receipt for
+  tag v3.0.2** on ComfyUI 0.44.2: the running process's own startup revision
+  (`c5ad8a7`), a cold 109.5 s and a warm 95.0 s execution of the shipped
+  DisTorch2 benchmark graph, positive donor residency on `cuda:1`, and
+  `noop_count: 0`. This supersedes the record's earlier pre-release revision
+  `5538c8e` and closes the review caveat about it.
+
+### Changed
+
+- Baseline harness instructions point at `bench-harness-v4`, which contains
+  the shipped graphs and the v3.0.2 required-node fix.
+- `pyproject.toml` version now tracks the release tags (was pinned at 3.0.0).
+
 ## 3.0.2 — 2026-12-02
 
 ### Fixed
