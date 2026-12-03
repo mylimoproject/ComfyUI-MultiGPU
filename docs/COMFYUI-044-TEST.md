@@ -91,6 +91,22 @@ cd ~/ComfyUI-044-test && setsid nohup ~/.venv/comfy044/bin/python3 main.py \
 
 Do it only after an H3 take and a wrapper pass on 0.44.
 
+## Promoted 2026-12-02
+
+Live 8188 now runs `~/ComfyUI-044-test` with `~/.venv/comfy044`; the 0.41 tree
+and `~/.venv/wan2.2` stay intact. The 0.41 log is archived as
+`~/comfyui-041-final.log`; the live log is `~/comfyui.log`.
+
+One service change came with the switch: `ltx.service` now carries
+`/etc/systemd/system/ltx.service.d/40-comfy044.conf` with
+`LTX_COMFYUI_INPUT_DIR=/home/jarvis/ComfyUI-044-test/input`. Without it the
+wrapper copies the still into the old tree and ComfyUI rejects the graph with
+`Invalid image file`.
+
+Live proof: job `gen-c9685a1a-…` through 8767 completed, 512×896 h264+aac,
+1.375 s. Rollback = stop the 0.44 process, remove that drop-in, restart
+`ltx.service`, and start `~/ComfyUI` with `~/.venv/wan2.2` on 8188.
+
 ## Benchmarking caveat
 
 ComfyUI returns cached outputs for an identical graph and seed (5.0 s here).
