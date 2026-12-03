@@ -107,6 +107,12 @@ Live proof: job `gen-c9685a1a-…` through 8767 completed, 512×896 h264+aac,
 1.375 s. Rollback = stop the 0.44 process, remove that drop-in, restart
 `ltx.service`, and start `~/ComfyUI` with `~/.venv/wan2.2` on 8188.
 
+Reboot trap: `comfyui.service` is enabled and still pointed at the 0.41 tree, so
+a reboot would have reverted the promotion. A drop-in
+(`/etc/systemd/system/comfyui.service.d/40-comfy044.conf`) now resets
+`ExecStart` and `WorkingDirectory` to the 0.44 tree and venv. The service stays
+inactive while the bare process runs; on reboot it starts the promoted engine.
+
 ## Benchmarking caveat
 
 ComfyUI returns cached outputs for an identical graph and seed (5.0 s here).
