@@ -95,7 +95,13 @@ def required_node_cached(parsed, node):
 
 
 def upstream_nodes(workflow, start):
-    """Return every node id reachable upstream from ``start`` through input references."""
+    """Return every node id reachable upstream from ``start`` through real links.
+
+    Only a two-element ``[node_id, output_index]`` pair is a graph edge. A
+    scalar string that happens to equal a node id is data, not a link: treating
+    it as one let a ``filename_prefix`` value fake a path from an output to a
+    disconnected seed node.
+    """
     seen = set()
     stack = [start]
     while stack:
@@ -105,10 +111,14 @@ def upstream_nodes(workflow, start):
         seen.add(node)
         inputs = workflow[node].get("inputs", {}) if isinstance(workflow[node], dict) else {}
         for value in inputs.values():
-            refs = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-            for ref in refs:
-                if isinstance(ref, str) and ref in workflow:
-                    stack.append(ref)
+            if (
+                isinstance(value, list)
+                and len(value) == 2
+                and isinstance(value[0], str)
+                and isinstance(value[1], int)
+                and value[0] in workflow
+            ):
+                stack.append(value[0])
     return seen
 
 

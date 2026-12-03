@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.2 — 2026-12-02
+
+### Fixed
+
+- Required-node validation follows only real `[node_id, output_index]` links. A
+  scalar input whose value equals a node id (for example a `filename_prefix`
+  string) no longer fakes an edge from an output to a disconnected seed node.
+  Regression tests cover a synthetic graph and the shipped LTX single-device
+  graph. Closes the remaining round-3 required-node finding.
+
 ## 3.0.1 — 2026-12-02
 
 Closes the round-3 harness gap: the benchmark now ships executable graphs.
@@ -8,7 +18,7 @@ Closes the round-3 harness gap: the benchmark now ships executable graphs.
 
 - `ci/bench/workflows/ltx25_t2v_single.json` (baseline, `UnetLoaderGGUF`) and
   `ci/bench/workflows/ltx25_t2v_distorch2.json` (candidate, compute `cuda:0`,
-  donor `cuda:1`, 6 GB vvram): fixed 736×1280, 97-frame LTX 2.5 T2V graphs with
+  donor `cuda:1`, 6 GB vvram): fixed 768×1280, 97-frame LTX 2.5 T2V graphs with
   one `RandomNoise` node feeding both samplers. Required node `12`, output node
   `20`. Both were executed on the ROG.
 - `tests/test_bench.py::test_shipped_ltx_workflows_are_valid_benchmark_contracts`

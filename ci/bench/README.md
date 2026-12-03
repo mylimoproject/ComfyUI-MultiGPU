@@ -46,7 +46,7 @@ python ci/bench/bench_matrix.py \
   --runs 3 --timeout-s 900 --out candidate.json
 ```
 
-Both render 736×1280, 97 frames with audio. Node `12` is the single seed node
+Both render 768×1280, 97 frames with audio. Node `12` is the single seed node
 feeding both samplers and node `20` is the `SaveVideo` output;
 `tests/test_bench.py` asserts that contract in CI.
 

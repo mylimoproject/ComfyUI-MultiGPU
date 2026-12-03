@@ -93,6 +93,32 @@ def test_required_node_validation_fails_before_submission():
     validate_required_node({"3": {"inputs": {"noise_seed": 0}}}, "3")
 
 
+def test_required_node_ignores_scalar_strings_that_collide_with_node_ids():
+    workflow = {
+        "12": {"inputs": {"noise_seed": 1}},
+        "15": {"inputs": {"noise": ["12", 0]}},
+        "19": {"inputs": {"images": ["15", 0]}},
+        "20": {"inputs": {"video": ["19", 0], "filename_prefix": "99"}},
+        "99": {"inputs": {"noise_seed": 2}},
+    }
+    validate_required_node(workflow, "12", "20")
+    with pytest.raises(SystemExit):
+        validate_required_node(workflow, "99", "20")
+
+
+def test_shipped_graph_rejects_a_disconnected_seed_node_with_a_string_collision():
+    from pathlib import Path
+    import json
+
+    root = Path(__file__).resolve().parents[1] / "ci" / "bench" / "workflows"
+    workflow = json.loads((root / "ltx25_t2v_single.json").read_text(encoding="utf-8"))
+    workflow["99"] = {"class_type": "RandomNoise", "inputs": {"noise_seed": 42}}
+    workflow["20"]["inputs"]["filename_prefix"] = "99"
+    with pytest.raises(SystemExit):
+        validate_required_node(workflow, "99", "20")
+    validate_required_node(workflow, "12", "20")
+
+
 def test_summarize_counts_warm_cache_when_the_sampler_executed():
     runs = [
         {"duration_s": 2.0, "cached": False, "hang": False, "completed": True},

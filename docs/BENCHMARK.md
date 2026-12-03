@@ -68,7 +68,7 @@ Two LTX 2.5 T2V graphs are shipped, byte-fixed and exercised on the ROG:
 - `ci/bench/workflows/ltx25_t2v_distorch2.json` — candidate, compute `cuda:0`,
   donor `cuda:1`, 6 GB vvram.
 
-Both are 736×1280 (stage-1 384×640), 97 frames, 8+3 distilled sigmas, one
+Both generate 768×1280 (stage-1 384×640), 97 frames, 8+3 distilled sigmas, one
 `RandomNoise` node feeding both samplers: **required node `12`, output node
 `20`**. `tests/test_bench.py` validates both files against those ids in CI.
 They need the LTX 2.5 Q3 GGUF, the gemma4 LTX encoder, both LTX VAEs and the
